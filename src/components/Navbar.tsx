@@ -9,7 +9,7 @@ const Navbar = () => {
   const navLinks = [
     { name: 'About us', path: '/about' },
     { name: '상품소개', path: '/products' },
-    { name: '전문가 칼럼', path: '/columns' },
+    { name: '전문가 칼럼', path: 'https://eumweb.blogspot.com/', external: true },
     { name: 'Portfolio', path: '/portfolio' },
     { name: 'FAQ', path: '/faq' },
   ];
@@ -22,9 +22,21 @@ const Navbar = () => {
         </div>
         
         <div className="hidden md:flex flex-1 justify-center items-center gap-8 text-sm font-medium text-gray-600">
-          {navLinks.map((link) => (
-            <Link key={link.path} to={link.path} className="hover:text-black transition-colors">{link.name}</Link>
-          ))}
+          {navLinks.map((link) =>
+            link.external ? (
+              <a
+                key={link.path}
+                href={link.path}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-black transition-colors"
+              >
+                {link.name}
+              </a>
+            ) : (
+              <Link key={link.path} to={link.path} className="hover:text-black transition-colors">{link.name}</Link>
+            )
+          )}
           <a 
             href="https://tally.so/r/RGB8Rv" 
             target="_blank" 
@@ -60,16 +72,29 @@ const Navbar = () => {
             className="absolute top-16 left-0 right-0 bg-white border-b border-gray-100 shadow-xl md:hidden overflow-hidden"
           >
             <div className="flex flex-col p-6 gap-6">
-              {navLinks.map((link) => (
-                <Link 
-                  key={link.path} 
-                  to={link.path} 
-                  onClick={() => setIsMenuOpen(false)}
-                  className="text-lg font-bold text-gray-900 border-b border-gray-50 pb-2"
-                >
-                  {link.name}
-                </Link>
-              ))}
+              {navLinks.map((link) =>
+                link.external ? (
+                  <a
+                    key={link.path}
+                    href={link.path}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setIsMenuOpen(false)}
+                    className="text-lg font-bold text-gray-900 border-b border-gray-50 pb-2"
+                  >
+                    {link.name}
+                  </a>
+                ) : (
+                  <Link
+                    key={link.path}
+                    to={link.path}
+                    onClick={() => setIsMenuOpen(false)}
+                    className="text-lg font-bold text-gray-900 border-b border-gray-50 pb-2"
+                  >
+                    {link.name}
+                  </Link>
+                )
+              )}
               <a 
                 href="https://tally.so/r/RGB8Rv" 
                 target="_blank" 

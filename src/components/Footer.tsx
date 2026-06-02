@@ -17,7 +17,16 @@ const Footer = () => (
         <ul className="space-y-2 text-sm text-gray-500">
           <li><Link to="/about" className="hover:text-white transition-colors">About us</Link></li>
           <li><Link to="/products" className="hover:text-white transition-colors">상품소개</Link></li>
-          <li><Link to="/columns" className="hover:text-white transition-colors">전문가 칼럼</Link></li>
+          <li>
+            <a
+              href="https://eumweb.blogspot.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-white transition-colors"
+            >
+              전문가 칼럼
+            </a>
+          </li>
           <li><Link to="/portfolio" className="hover:text-white transition-colors">Portfolio</Link></li>
           <li><Link to="/faq" className="hover:text-white transition-colors">FAQ</Link></li>
           <li>
