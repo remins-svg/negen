@@ -5,7 +5,8 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import SEO from './SEO';
 import CommitmentBanner from './CommitmentBanner';
-import { ArrowLeft, MessageCircle, Monitor, Pencil, Layout, Instagram, Smartphone, Video, MapPin, Sparkles, User, GraduationCap } from 'lucide-react';
+import KakaoFloatingButton from './KakaoFloatingButton';
+import { ArrowLeft, Monitor, Pencil, Layout, Instagram, Smartphone, Video, MapPin, Sparkles, User, GraduationCap } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 
 const products = [
@@ -92,7 +93,7 @@ const ProductPage = () => {
     <div className="min-h-screen bg-white font-sans">
       <SEO 
         title="상품소개" 
-        description="비즈디오의 프리미엄 마케팅 상품을 소개합니다. 브랜드 블로그 디자인, 스마트 플레이스 최적화, 고퀄리티 웹사이트 제작."
+        description="NeGen의 프리미엄 마케팅 상품을 소개합니다. 브랜드 블로그 디자인, 스마트 플레이스 최적화, 고퀄리티 웹사이트 제작."
         canonical="/products"
       />
       <Navbar />
@@ -169,11 +170,8 @@ const ProductPage = () => {
         </div>
       </div>
 
-      {/* Floating Chat Button (to match the image) */}
-      <button className="fixed bottom-8 right-8 w-16 h-16 bg-yellow-400 rounded-full flex items-center justify-center shadow-2xl z-50 hover:scale-110 transition-transform">
-        <MessageCircle className="w-8 h-8 text-black fill-black" />
-        <span className="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">New</span>
-      </button>
+      {/* Floating Chat Button */}
+      <KakaoFloatingButton />
       <Footer />
     </div>
   );

@@ -5,14 +5,15 @@ import Navbar from "./Navbar";
 import Footer from "./Footer";
 import SEO from "./SEO";
 import CommitmentBanner from "./CommitmentBanner";
-import { ArrowLeft, MessageCircle } from "lucide-react";
+import KakaoFloatingButton from "./KakaoFloatingButton";
+import { ArrowLeft } from "lucide-react";
 
 const AboutPage = () => {
   return (
     <div className="min-h-screen bg-white font-sans text-gray-900">
       <SEO
         title="About Us"
-        description="우리는 디자인 그 이상의 가치를 만듭니다. 우주에서 가장 빛나는 당신의 비즈니스를 위한 하이엔드 시스템, 비즈디오를 소개합니다."
+        description="우리는 디자인 그 이상의 가치를 만듭니다. 우주에서 가장 빛나는 당신의 비즈니스를 위한 하이엔드 시스템, NeGen을 소개합니다."
         canonical="/about"
       />
       <Navbar />
@@ -74,14 +75,14 @@ const AboutPage = () => {
           <div className="w-full lg:w-1/2 space-y-8 text-neutral-600 leading-relaxed">
             <div className="space-y-2">
               <h3 className="text-2xl font-bold text-black">
-                비즈디오의 시작은{" "}
+                NeGen의 시작은{" "}
                 <span className="text-blue-600">본질에 대한 의문</span>에서
                 비롯되었습니다.
               </h3>
             </div>
 
             <p>
-              비즈디오의 시작은 본질에 대한 의문, 그리고 다른 분야에 대한
+              NeGen의 시작은 본질에 대한 의문, 그리고 다른 분야에 대한
               호기심에서 비롯되었습니다. 오랫동안 디자인 현업에 몸담으며 잠시
               숨을 고르고 싶던 시기가 있었습니다. 새로운 돌파구를 찾기 위해
               블로그, 영상, 마케팅, 전자책, 유튜브, 인스타그램, 네이버 플레이스,
@@ -130,8 +131,8 @@ const AboutPage = () => {
               </h3>
               <p>
                 그것이{" "}
-                <span className="font-bold text-black">비즈디오(BizDio)</span>의
-                시작입니다. 앞으로 비즈디오의 칼럼을 통해, 저와 비슷한 고민을
+                <span className="font-bold text-black">NeGen</span>의
+                시작입니다. 앞으로 NeGen의 칼럼을 통해, 저와 비슷한 고민을
                 하며 길을 찾고 계실 수 많은 대표님들께 편법이 아닌{" "}
                 <span className="font-bold text-black">
                   '진짜 도움되는 본질적인 마케팅과 디자인 이야기'
@@ -143,20 +144,15 @@ const AboutPage = () => {
             <p>편법과 과장에 지친 여러분의 가장 든든한 파트너가 되겠습니다.</p>
 
             <div className="pt-8 text-right">
-              <p className="font-bold text-black">
-                비즈디오 대표 <span className="text-lg">임현진</span>
+              <p className="font-bold text-black text-lg">
+                NeGen
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      <button className="fixed bottom-8 right-8 w-16 h-16 bg-yellow-400 rounded-full flex items-center justify-center shadow-2xl z-50 hover:scale-110 transition-transform">
-        <MessageCircle className="w-8 h-8 text-black fill-black" />
-        <span className="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
-          New
-        </span>
-      </button>
+      <KakaoFloatingButton />
       <Footer />
     </div>
   );

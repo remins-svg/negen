@@ -6,7 +6,7 @@ const Footer = () => (
   <footer className="py-20 px-6 bg-black text-white border-t border-white/10 font-sans">
     <div className="max-w-7xl mx-auto grid md:grid-cols-2 lg:grid-cols-4 gap-12 mb-20">
       <div className="space-y-6">
-        <span className="text-2xl font-bold tracking-tighter">BizDio</span>
+        <span className="text-2xl font-bold tracking-tighter">NeGen</span>
         <p className="text-sm text-gray-500 leading-relaxed">
           우리는 디자인 그 이상의 가치를 만듭니다. <br />
           우주에서 가장 빛나는 당신의 비즈니스를 위한 하이엔드 시스템.
@@ -17,28 +17,10 @@ const Footer = () => (
         <ul className="space-y-2 text-sm text-gray-500">
           <li><Link to="/about" className="hover:text-white transition-colors">About us</Link></li>
           <li><Link to="/products" className="hover:text-white transition-colors">상품소개</Link></li>
-          <li>
-            <a
-              href="https://eumweb.blogspot.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-white transition-colors"
-            >
-              전문가 칼럼
-            </a>
-          </li>
+          <li><Link to="/columns" className="hover:text-white transition-colors">전문가 칼럼</Link></li>
           <li><Link to="/portfolio" className="hover:text-white transition-colors">Portfolio</Link></li>
           <li><Link to="/faq" className="hover:text-white transition-colors">FAQ</Link></li>
-          <li>
-            <a 
-              href="https://tally.so/r/RGB8Rv" 
-              target="_blank" 
-              rel="noopener noreferrer" 
-              className="hover:text-white transition-colors"
-            >
-              제작문의
-            </a>
-          </li>
+          <li><Link to="/contact" className="hover:text-white transition-colors">제작문의</Link></li>
         </ul>
       </div>
       <div className="space-y-4">
@@ -61,7 +43,7 @@ const Footer = () => (
       </div>
     </div>
     <div className="max-w-7xl mx-auto pt-8 border-t border-white/10 flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-gray-600">
-      <p>© 2026 BizDio. All rights reserved.</p>
+      <p>© 2026 NeGen. All rights reserved.</p>
     </div>
   </footer>
 );

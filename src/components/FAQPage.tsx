@@ -5,14 +5,15 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import SEO from './SEO';
 import CommitmentBanner from './CommitmentBanner';
+import KakaoFloatingButton from './KakaoFloatingButton';
 import * as Accordion from '@radix-ui/react-accordion';
-import { ArrowLeft, MessageCircle, ChevronDown } from 'lucide-react';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 
 const faqData = [
   {
     id: "01",
     q: "홈페이지 제작 견적은 어떤 기준으로 산정되나요?",
-    a: "홈페이지 제작 견적은 페이지 수, 디자인 퀄리티, 기능 복잡도(회원가입, 결제, 예약 시스템 등), 그리고 반응형 웹 적용 여부에 따라 결정됩니다. 비즈디오는 투명한 견적 산출을 위해 항목별 상세 내역을 제공합니다."
+    a: "홈페이지 제작 견적은 페이지 수, 디자인 퀄리티, 기능 복잡도(회원가입, 결제, 예약 시스템 등), 그리고 반응형 웹 적용 여부에 따라 결정됩니다. NeGen은 투명한 견적 산출을 위해 항목별 상세 내역을 제공합니다."
   },
   {
     id: "02",
@@ -32,12 +33,12 @@ const faqData = [
   {
     id: "05",
     q: "홈페이지 기획서 없이도 제작이 가능한가요?",
-    a: "가능합니다. 구체적인 기획서가 없으시더라도 비즈디오의 전문 기획자가 인터뷰를 통해 비즈니스의 핵심 가치를 도출하고, 사용자 경험을 고려한 최적의 구조를 제안해 드립니다."
+    a: "가능합니다. 구체적인 기획서가 없으시더라도 NeGen의 전문 기획자가 인터뷰를 통해 비즈니스의 핵심 가치를 도출하고, 사용자 경험을 고려한 최적의 구조를 제안해 드립니다."
   },
   {
     id: "06",
     q: "디자인이 마음에 안들면 어떡하나요?",
-    a: "비즈디오는 본격적인 작업 전 무드보드와 메인 시안을 통해 디자인 방향성을 먼저 확인합니다. 고객님 만족하실 때까지 단계별 피드백 반영 및 수정을 진행하며, 브랜드 아이덴티티에 맞는 최선의 결과물을 약속드립니다."
+    a: "NeGen은 본격적인 작업 전 무드보드와 메인 시안을 통해 디자인 방향성을 먼저 확인합니다. 고객님 만족하실 때까지 단계별 피드백 반영 및 수정을 진행하며, 브랜드 아이덴티티에 맞는 최선의 결과물을 약속드립니다."
   },
   {
     id: "07",
@@ -61,7 +62,7 @@ const FAQPage = () => {
     <div className="min-h-screen bg-white font-sans">
       <SEO 
         title="FAQ" 
-        description="비즈디오에 대해 궁금하신 점들을 확인하세요. 홈페이지 제작 견적, 기간, 프로세스 등 자주 묻는 질문들."
+        description="NeGen에 대해 궁금하신 점들을 확인하세요. 홈페이지 제작 견적, 기간, 프로세스 등 자주 묻는 질문들."
         canonical="/faq"
       />
       <Navbar />
@@ -116,10 +117,7 @@ const FAQPage = () => {
       </div>
 
       {/* Floating Chat Button */}
-      <button className="fixed bottom-8 right-8 w-16 h-16 bg-yellow-400 rounded-full flex items-center justify-center shadow-2xl z-50 hover:scale-110 transition-transform">
-        <MessageCircle className="w-8 h-8 text-black fill-black" />
-        <span className="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">New</span>
-      </button>
+      <KakaoFloatingButton />
       <Footer />
     </div>
   );

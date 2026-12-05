@@ -35,10 +35,10 @@ const Hero = () => (
       >
         <h1 className="text-3xl lg:text-4xl font-pretendard font-bold leading-tight mb-6 text-white">
           당신의 본질이 <br className="md:hidden" /> 가장 우아하게 빛나도록, <br />
-          <span className="text-gold">[비즈디오]</span>가 설계합니다.
+          <span className="text-gold">[NeGen]</span>이 설계합니다.
         </h1>
         <p className="text-sm md:text-base text-white/90 mb-8 max-w-2xl leading-relaxed font-medium">
-          비즈디오는 당신의 브랜드가 가진 고유한 분위기를 포착하고 시각화합니다. <br />
+          NeGen은 당신의 브랜드가 가진 고유한 분위기를 포착하고 시각화합니다. <br />
           정보를 넘어, 스스로를 증명하는 매력으로서의 홈페이지. <br />
           홈페이지는 정보를 전달하는 곳이 아니라, 스스로를 광고하는 '자체 매체'여야 합니다.
         </p>
@@ -76,7 +76,7 @@ const Architecting = () => (
         </h2>
         <div className="w-12 h-px bg-black mx-auto" />
         <p className="text-lg text-gray-600 leading-relaxed">
-          실력이 있어도 그것이 <span className="font-bold text-black">시각적으로 증명되지 않으면</span> 시장에서는 그저 수많은 선택지 중 하나에 머물 뿐입니다. "비즈디오"는 당신이 매번 스스로를 증명해야 하는 수고를 덜고, 고객이 먼저 당신의 가치를 알아보게 만드는 '신뢰의 거점'을 설계합니다.
+          실력이 있어도 그것이 <span className="font-bold text-black">시각적으로 증명되지 않으면</span> 시장에서는 그저 수많은 선택지 중 하나에 머물 뿐입니다. "NeGen"은 당신이 매번 스스로를 증명해야 하는 수고를 덜고, 고객이 먼저 당신의 가치를 알아보게 만드는 '신뢰의 거점'을 설계합니다.
         </p>
       </motion.div>
     </div>
@@ -100,7 +100,7 @@ const Features = () => {
     {
       title: "Systematic Growth",
       subtitle: "(시스템에 의한 성장)",
-      desc: "홈페이지가 스스로 일하게 만듭니다. 비즈디오가 만든 사이트는 당신의 가치를 전파하는 독보적인 매체가 됩니다. 한 번의 구축으로 지속적인 신뢰를 생산하고, 비즈니스가 브랜드로 성장하는 탄탄한 기반이 됩니다.",
+      desc: "홈페이지가 스스로 일하게 만듭니다. NeGen이 만든 사이트는 당신의 가치를 전파하는 독보적인 매체가 됩니다. 한 번의 구축으로 지속적인 신뢰를 생산하고, 비즈니스가 브랜드로 성장하는 탄탄한 기반이 됩니다.",
       icon: TrendingUp
     }
   ];
@@ -141,7 +141,7 @@ const TheGap = () => (
       <h2 className="text-5xl font-sans font-bold mb-6">THE GAP.</h2>
       <p className="text-gray-500 italic mb-8">(홈페이지가 있느냐 없느냐의 차이)</p>
       <p className="text-lg text-gray-700">
-        비즈디오는 당신의 실력이 시장에서 <br className="md:hidden" /> <span className="font-bold text-black">"제값"</span>을 받게 하는 <br />
+        NeGen은 당신의 실력이 시장에서 <br className="md:hidden" /> <span className="font-bold text-black">"제값"</span>을 받게 하는 <br />
         가장 우아한 도구를 설계합니다.
       </p>
     </div>
@@ -175,14 +175,14 @@ const TheGap = () => (
         </ul>
       </div>
 
-      {/* With BizDio */}
+      {/* With NeGen */}
       <div className="p-10 rounded-3xl border-2 border-purple-100 bg-white shadow-xl shadow-purple-50 space-y-8 relative overflow-hidden">
         <div className="absolute top-0 right-0 w-32 h-32 bg-purple-50 rounded-full -mr-16 -mt-16 blur-3xl opacity-50" />
         <div className="flex items-center gap-3 text-purple-600">
           <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center shadow-sm">
             <Check className="w-5 h-5" />
           </div>
-          <span className="font-bold uppercase tracking-tighter">With BizDio</span>
+          <span className="font-bold uppercase tracking-tighter">With NeGen</span>
         </div>
         <ul className="space-y-6">
           {[
@@ -202,14 +202,12 @@ const TheGap = () => (
             </li>
           ))}
         </ul>
-        <a 
-          href="https://tally.so/r/RGB8Rv" 
-          target="_blank" 
-          rel="noopener noreferrer"
+        <Link
+          to="/contact"
           className="block w-full py-4 bg-black text-white rounded-xl font-bold hover:bg-gray-800 transition-all text-center"
         >
           상담 신청하기
-        </a>
+        </Link>
       </div>
     </div>
   </section>
@@ -271,7 +269,7 @@ const Reviews = () => {
     {
       role: "기술적 해결사",
       name: "에이스*** 대표님",
-      content: "뻔한 레이아웃이 싫어 고민하던 중 비즈디오를 만났습니다. 불가능할 것 같은 작업도 완벽히 구현해 주시는 걸 보고 감탄했습니다. 단순한 제작자가 아니라 시스템을 설계하는 파트너를 만난 기분입니다."
+      content: "뻔한 레이아웃이 싫어 고민하던 중 NeGen을 만났습니다. 불가능할 것 같은 작업도 완벽히 구현해 주시는 걸 보고 감탄했습니다. 단순한 제작자가 아니라 시스템을 설계하는 파트너를 만난 기분입니다."
     },
     {
       role: "영상 및 콘텐츠",
@@ -281,7 +279,7 @@ const Reviews = () => {
     {
       role: "지속 가능한 파트너십",
       name: "아이** 대표",
-      content: "다른 곳에 의뢰했다가 조잡한 디자인 탓에 손해를 보고 서야 비즈디오의 가치를 뼈저리게 느꼈습니다. 아무리 바쁘셔도, 시간이 날 때마다 기다려서라도 맡기는 이유는 단 하나입니다. 어떤 상황에서도 만족스러운 결과를 내놓는 곳이기 때문입니다."
+      content: "다른 곳에 의뢰했다가 조잡한 디자인 탓에 손해를 보고 서야 NeGen의 가치를 뼈저리게 느꼈습니다. 아무리 바쁘셔도, 시간이 날 때마다 기다려서라도 맡기는 이유는 단 하나입니다. 어떤 상황에서도 만족스러운 결과를 내놓는 곳이기 때문입니다."
     },
     {
       role: "본질의 포착 및 신뢰",
@@ -404,16 +402,14 @@ const CTA = () => (
           당신의 브랜드가 가진 가장 매혹적인 순간을 <br />
           포착할 준비가 되셨나요?
         </h2>
-        <p className="text-gray-300">비즈디오가 그 시작을 함께합니다.</p>
+        <p className="text-gray-300">NeGen이 그 시작을 함께합니다.</p>
       </div>
-      <a 
-        href="https://tally.so/r/RGB8Rv" 
-        target="_blank" 
-        rel="noopener noreferrer"
+      <Link
+        to="/contact"
         className="inline-block px-10 py-5 bg-white text-black rounded-full font-bold hover:bg-gray-100 transition-all shadow-xl"
       >
         프로젝트 시작하기
-      </a>
+      </Link>
     </div>
   </section>
 );
@@ -431,14 +427,12 @@ const LiveNotification = () => (
           [실시간] 5분 전 '스타***'님 새 기획안 전달 완료
         </p>
       </div>
-      <a 
-        href="https://tally.so/r/RGB8Rv" 
-        target="_blank" 
-        rel="noopener noreferrer"
+      <Link
+        to="/contact"
         className="px-8 py-2.5 bg-purple-600 text-white text-sm font-bold rounded-full hover:bg-purple-700 transition-all shadow-lg shadow-purple-200/50 shrink-0 ml-4"
       >
         프로젝트 문의
-      </a>
+      </Link>
     </div>
   </div>
 );
@@ -461,7 +455,7 @@ export default function LandingPage() {
     <div className="min-h-screen selection:bg-gold selection:text-white">
       <SEO 
         title="홈" 
-        description="비즈디오(BizDio) 공식 홈페이지. 하이엔드 시스템 브랜드 마케팅 전문가. 브랜드 블로그, 스마트 플레이스, 홈페이지 제작 및 광고 캠페인."
+        description="NeGen 공식 홈페이지. 하이엔드 시스템 브랜드 마케팅 전문가. 브랜드 블로그, 스마트 플레이스, 홈페이지 제작 및 광고 캠페인."
         canonical="/"
       />
       <Navbar />
