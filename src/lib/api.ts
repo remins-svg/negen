@@ -1,4 +1,4 @@
-import { ColumnItem, FaqItem, PortfolioItem } from '../types/content';
+import { ColumnItem, ContentStatus, FaqItem, PortfolioItem } from '../types/content';
 
 export interface ColumnPayload {
   slug: string;
@@ -9,6 +9,7 @@ export interface ColumnPayload {
   author: string;
   image_url: string | null;
   faq_json: FaqItem[];
+  status?: ContentStatus;
 }
 
 export interface PortfolioPayload {
@@ -21,6 +22,7 @@ export interface PortfolioPayload {
   thumbnail_url: string | null;
   gallery_urls: string[];
   project_url: string | null;
+  status?: ContentStatus;
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -74,6 +76,13 @@ export async function fetchColumns(): Promise<ColumnItem[]> {
   return data.columns || [];
 }
 
+export async function fetchAdminColumns(password: string): Promise<ColumnItem[]> {
+  const data = await requestJson<{ columns: ColumnItem[] }>('/api/columns?include_drafts=1', {
+    headers: adminHeaders(password, false),
+  });
+  return data.columns || [];
+}
+
 export async function fetchColumnBySlug(slug: string): Promise<ColumnItem> {
   const data = await requestJson<{ column: ColumnItem }>(
     `/api/columns/${encodeURIComponent(slug)}`
@@ -115,6 +124,16 @@ export async function deleteColumn(slug: string, password: string): Promise<void
 
 export async function fetchPortfolios(): Promise<PortfolioItem[]> {
   const data = await requestJson<{ portfolios: PortfolioItem[] }>('/api/portfolios');
+  return data.portfolios || [];
+}
+
+export async function fetchAdminPortfolios(password: string): Promise<PortfolioItem[]> {
+  const data = await requestJson<{ portfolios: PortfolioItem[] }>(
+    '/api/portfolios?include_drafts=1',
+    {
+      headers: adminHeaders(password, false),
+    }
+  );
   return data.portfolios || [];
 }
 

@@ -1,4 +1,4 @@
-import { ColumnRow, PagesFunction, PortfolioRow } from './_shared';
+import { ColumnRow, PagesFunction, PortfolioRow, runWithStatusFallback } from './_shared';
 
 function escapeXml(value: string): string {
   return value
@@ -42,11 +42,24 @@ export const onRequestGet: PagesFunction = async ({ request, env }) => {
 
   if (env.DB) {
     try {
-      const { results: columns } = await env.DB.prepare(
-        'SELECT slug, updated_at, created_at FROM columns ORDER BY datetime(created_at) DESC'
-      ).all<Pick<ColumnRow, 'slug' | 'updated_at' | 'created_at'>>();
+      const columns = await runWithStatusFallback(
+        env.DB,
+        'columns',
+        async () => {
+          const res = await env.DB.prepare(
+            "SELECT slug, updated_at, created_at FROM columns WHERE COALESCE(status, 'published') = 'published' ORDER BY datetime(created_at) DESC"
+          ).all<Pick<ColumnRow, 'slug' | 'updated_at' | 'created_at'>>();
+          return res.results || [];
+        },
+        async () => {
+          const res = await env.DB.prepare(
+            'SELECT slug, updated_at, created_at FROM columns ORDER BY datetime(created_at) DESC'
+          ).all<Pick<ColumnRow, 'slug' | 'updated_at' | 'created_at'>>();
+          return res.results || [];
+        }
+      );
 
-      for (const col of columns || []) {
+      for (const col of columns) {
         entries.push(`  <url>
     <loc>${escapeXml(`${baseUrl}/columns/${encodeURIComponent(col.slug)}`)}</loc>
     <lastmod>${escapeXml(toIsoDate(col.updated_at || col.created_at))}</lastmod>
@@ -55,11 +68,24 @@ export const onRequestGet: PagesFunction = async ({ request, env }) => {
   </url>`);
       }
 
-      const { results: portfolios } = await env.DB.prepare(
-        'SELECT slug, created_at FROM portfolios ORDER BY datetime(created_at) DESC'
-      ).all<Pick<PortfolioRow, 'slug' | 'created_at'>>();
+      const portfolios = await runWithStatusFallback(
+        env.DB,
+        'portfolios',
+        async () => {
+          const res = await env.DB.prepare(
+            "SELECT slug, created_at FROM portfolios WHERE COALESCE(status, 'published') = 'published' ORDER BY datetime(created_at) DESC"
+          ).all<Pick<PortfolioRow, 'slug' | 'created_at'>>();
+          return res.results || [];
+        },
+        async () => {
+          const res = await env.DB.prepare(
+            'SELECT slug, created_at FROM portfolios ORDER BY datetime(created_at) DESC'
+          ).all<Pick<PortfolioRow, 'slug' | 'created_at'>>();
+          return res.results || [];
+        }
+      );
 
-      for (const item of portfolios || []) {
+      for (const item of portfolios) {
         entries.push(`  <url>
     <loc>${escapeXml(`${baseUrl}/portfolio/${encodeURIComponent(item.slug)}`)}</loc>
     <lastmod>${escapeXml(toIsoDate(item.created_at))}</lastmod>

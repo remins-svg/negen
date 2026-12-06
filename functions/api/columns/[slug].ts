@@ -1,9 +1,13 @@
 import {
   ColumnRow,
+  ContentStatus,
   PagesFunction,
   errorResponse,
   jsonResponse,
   normalizeFaqJson,
+  normalizeRowStatus,
+  normalizeStatus,
+  runWithStatusFallback,
   sanitizeSlug,
   verifyAdmin,
 } from '../../_shared';
@@ -18,15 +22,26 @@ export const onRequestGet: PagesFunction<'slug'> = async ({ params, env }) => {
     return errorResponse('slug가 필요합니다.', 400);
   }
 
-  const column = await env.DB.prepare('SELECT * FROM columns WHERE slug = ?')
-    .bind(slug)
-    .first<ColumnRow>();
+  const column = await runWithStatusFallback(
+    env.DB,
+    'columns',
+    async () =>
+      env.DB.prepare(
+        "SELECT * FROM columns WHERE slug = ? AND COALESCE(status, 'published') = 'published'"
+      )
+        .bind(slug)
+        .first<ColumnRow>(),
+    async () =>
+      env.DB.prepare('SELECT * FROM columns WHERE slug = ?')
+        .bind(slug)
+        .first<ColumnRow>()
+  );
 
   if (!column) {
     return errorResponse('칼럼을 찾을 수 없습니다.', 404);
   }
 
-  return jsonResponse({ column });
+  return jsonResponse({ column: normalizeRowStatus(column) });
 };
 
 export const onRequestPut: PagesFunction<'slug'> = async ({ params, request, env }) => {
@@ -57,11 +72,22 @@ export const onRequestPut: PagesFunction<'slug'> = async ({ params, request, env
     return errorResponse('잘못된 JSON 요청입니다.', 400);
   }
 
+  let status: ContentStatus;
+  try {
+    const existingStatus: ContentStatus = existing.status === 'draft' ? 'draft' : 'published';
+    status = normalizeStatus(body.status, existingStatus);
+  } catch (err) {
+    return errorResponse(err instanceof Error ? err.message : '올바르지 않은 status 값입니다.', 400);
+  }
+
   const title = typeof body.title === 'string' ? body.title.trim() : existing.title;
-  const nextSlug =
+  let nextSlug =
     typeof body.slug === 'string' && body.slug.trim()
       ? sanitizeSlug(body.slug)
       : existing.slug;
+  if (status === 'draft' && !nextSlug && title) {
+    nextSlug = existing.slug || `draft-${Date.now()}`;
+  }
   const excerpt = typeof body.excerpt === 'string' ? body.excerpt.trim() : existing.excerpt;
   const content = typeof body.content === 'string' ? body.content.trim() : existing.content;
   const category = typeof body.category === 'string' ? body.category.trim() : existing.category;
@@ -85,26 +111,62 @@ export const onRequestPut: PagesFunction<'slug'> = async ({ params, request, env
     }
   }
 
-  if (!nextSlug || !title || !excerpt || !content || !category) {
-    return errorResponse('slug, title, excerpt, content, category는 필수 항목입니다.', 400);
+  if (status === 'published') {
+    if (!nextSlug || !title || !excerpt || !content || !category) {
+      return errorResponse('slug, title, excerpt, content, category는 필수 항목입니다.', 400);
+    }
+  } else if (!nextSlug || !title) {
+    return errorResponse('임시저장을 위해 제목(title)과 slug가 필요합니다.', 400);
   }
 
   try {
-    await env.DB.prepare(
-      `UPDATE columns
-       SET slug = ?, title = ?, excerpt = ?, content = ?, category = ?, author = ?, image_url = ?, faq_json = ?, updated_at = datetime('now', '+9 hours')
-       WHERE slug = ?`
-    )
-      .bind(nextSlug, title, excerpt, content, category, author, imageUrl, faqJson, currentSlug)
-      .run();
+    await runWithStatusFallback(
+      env.DB,
+      'columns',
+      async () => {
+        await env.DB.prepare(
+          `UPDATE columns
+           SET slug = ?, title = ?, excerpt = ?, content = ?, category = ?, author = ?, image_url = ?, faq_json = ?, status = ?, updated_at = datetime('now', '+9 hours')
+           WHERE slug = ?`
+        )
+          .bind(
+            nextSlug,
+            title,
+            excerpt,
+            content,
+            category,
+            author,
+            imageUrl,
+            faqJson,
+            status,
+            currentSlug
+          )
+          .run();
+      },
+      async () => {
+        if (status === 'draft') {
+          throw new Error('STATUS_COLUMN_REQUIRED');
+        }
+        await env.DB.prepare(
+          `UPDATE columns
+           SET slug = ?, title = ?, excerpt = ?, content = ?, category = ?, author = ?, image_url = ?, faq_json = ?, updated_at = datetime('now', '+9 hours')
+           WHERE slug = ?`
+        )
+          .bind(nextSlug, title, excerpt, content, category, author, imageUrl, faqJson, currentSlug)
+          .run();
+      }
+    );
 
     const updated = await env.DB.prepare('SELECT * FROM columns WHERE slug = ?')
       .bind(nextSlug)
       .first<ColumnRow>();
 
-    return jsonResponse({ column: updated });
+    return jsonResponse({ column: updated ? normalizeRowStatus(updated) : null });
   } catch (err) {
     const message = err instanceof Error ? err.message : '';
+    if (message === 'STATUS_COLUMN_REQUIRED') {
+      return errorResponse('D1 columns 테이블에 status 컬럼 마이그레이션이 필요합니다.', 500);
+    }
     if (message.toLowerCase().includes('unique')) {
       return errorResponse('이미 존재하는 slug입니다.', 409);
     }

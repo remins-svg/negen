@@ -3,6 +3,8 @@ export interface FaqItem {
   answer: string;
 }
 
+export type ContentStatus = 'published' | 'draft';
+
 export interface ColumnItem {
   id: number;
   slug: string;
@@ -13,6 +15,7 @@ export interface ColumnItem {
   author: string;
   image_url: string | null;
   faq_json: string | null;
+  status?: ContentStatus;
   created_at: string;
   updated_at: string;
 }
@@ -28,6 +31,7 @@ export interface PortfolioItem {
   thumbnail_url: string | null;
   gallery_urls: string | null;
   project_url: string | null;
+  status?: ContentStatus;
   created_at: string;
 }
 

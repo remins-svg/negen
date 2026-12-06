@@ -55,6 +55,8 @@ export interface FaqItem {
   answer: string;
 }
 
+export type ContentStatus = 'published' | 'draft';
+
 export interface ColumnRow {
   id: number;
   slug: string;
@@ -65,6 +67,7 @@ export interface ColumnRow {
   author: string;
   image_url: string | null;
   faq_json: string | null;
+  status?: ContentStatus;
   created_at: string;
   updated_at: string;
 }
@@ -80,6 +83,7 @@ export interface PortfolioRow {
   thumbnail_url: string | null;
   gallery_urls: string | null;
   project_url: string | null;
+  status?: ContentStatus;
   created_at: string;
 }
 
@@ -184,4 +188,69 @@ export function normalizeGalleryUrls(raw: unknown): string | null {
     .filter((url): url is string => typeof url === 'string' && url.trim().length > 0)
     .map((url) => url.trim());
   return cleaned.length > 0 ? JSON.stringify(cleaned) : null;
+}
+
+export function normalizeStatus(raw: unknown, fallback: ContentStatus = 'published'): ContentStatus {
+  if (raw === undefined || raw === null || raw === '') {
+    return fallback;
+  }
+  if (raw === 'published' || raw === 'draft') {
+    return raw;
+  }
+  throw new Error("status는 'published' 또는 'draft'여야 합니다.");
+}
+
+export function normalizeRowStatus<T extends { status?: string | null }>(
+  row: T
+): Omit<T, 'status'> & { status: ContentStatus } {
+  return {
+    ...row,
+    status: row.status === 'draft' ? 'draft' : 'published',
+  };
+}
+
+export function isMissingStatusColumnError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return message.includes('no such column') && message.includes('status');
+}
+
+export async function ensureStatusColumn(
+  db: D1Database,
+  table: 'columns' | 'portfolios'
+): Promise<boolean> {
+  try {
+    await db
+      .prepare(`ALTER TABLE ${table} ADD COLUMN status TEXT NOT NULL DEFAULT 'published'`)
+      .run();
+    await db
+      .prepare(`UPDATE ${table} SET status = 'published' WHERE status IS NULL OR TRIM(status) = ''`)
+      .run();
+    return true;
+  } catch (err) {
+    const message = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+    if (message.includes('duplicate column')) {
+      return true;
+    }
+    return false;
+  }
+}
+
+export async function runWithStatusFallback<T>(
+  db: D1Database,
+  table: 'columns' | 'portfolios',
+  withStatus: () => Promise<T>,
+  withoutStatus: () => Promise<T>
+): Promise<T> {
+  try {
+    return await withStatus();
+  } catch (err) {
+    if (!isMissingStatusColumnError(err)) {
+      throw err;
+    }
+    const migrated = await ensureStatusColumn(db, table);
+    if (migrated) {
+      return await withStatus();
+    }
+    return await withoutStatus();
+  }
 }

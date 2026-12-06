@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS columns (
   author TEXT NOT NULL DEFAULT 'NeGen',
   image_url TEXT,
   faq_json TEXT,
+  status TEXT NOT NULL DEFAULT 'published',
   created_at TEXT DEFAULT (datetime('now', '+9 hours')),
   updated_at TEXT DEFAULT (datetime('now', '+9 hours'))
 );
@@ -25,5 +26,6 @@ CREATE TABLE IF NOT EXISTS portfolios (
   thumbnail_url TEXT,
   gallery_urls TEXT,
   project_url TEXT,
+  status TEXT NOT NULL DEFAULT 'published',
   created_at TEXT DEFAULT (datetime('now', '+9 hours'))
 );

@@ -9,6 +9,9 @@ import {
   Lock,
   LogOut,
   Plus,
+  RotateCcw,
+  Save,
+  Send,
   Trash2,
   Upload,
   X,
@@ -19,8 +22,8 @@ import {
   createPortfolio,
   deleteColumn,
   deletePortfolio,
-  fetchColumns,
-  fetchPortfolios,
+  fetchAdminColumns,
+  fetchAdminPortfolios,
   updateColumn,
   updatePortfolio,
   uploadImage,
@@ -28,6 +31,7 @@ import {
 } from '../lib/api';
 import {
   ColumnItem,
+  ContentStatus,
   FaqItem,
   PortfolioItem,
   createSlug,
@@ -37,6 +41,8 @@ import {
 } from '../types/content';
 
 const ADMIN_SESSION_KEY = 'negen_admin_password';
+const COLUMN_DRAFT_STORAGE_KEY = 'negen_admin_draft_column_v1';
+const PORTFOLIO_DRAFT_STORAGE_KEY = 'negen_admin_draft_portfolio_v1';
 
 type TabKey = 'columns' | 'portfolios';
 type ContentTarget = 'column' | 'portfolio';
@@ -160,6 +166,7 @@ const ContentEditorField: React.FC<ContentEditorFieldProps> = ({
 
 interface ColumnFormState {
   editingSlug: string | null;
+  editingStatus: ContentStatus | null;
   title: string;
   slug: string;
   slugTouched: boolean;
@@ -173,6 +180,7 @@ interface ColumnFormState {
 
 interface PortfolioFormState {
   editingSlug: string | null;
+  editingStatus: ContentStatus | null;
   title: string;
   slug: string;
   slugTouched: boolean;
@@ -185,8 +193,36 @@ interface PortfolioFormState {
   gallery_urls: string[];
 }
 
+interface ColumnLocalDraft {
+  title: string;
+  slug: string;
+  slugTouched: boolean;
+  category: string;
+  author: string;
+  excerpt: string;
+  content: string;
+  image_url: string;
+  faqs: FaqItem[];
+  savedAt: string;
+}
+
+interface PortfolioLocalDraft {
+  title: string;
+  slug: string;
+  slugTouched: boolean;
+  category: string;
+  client_name: string;
+  project_url: string;
+  summary: string;
+  content: string;
+  thumbnail_url: string;
+  gallery_urls: string[];
+  savedAt: string;
+}
+
 const initialColumnForm = (): ColumnFormState => ({
   editingSlug: null,
+  editingStatus: null,
   title: '',
   slug: '',
   slugTouched: false,
@@ -200,6 +236,7 @@ const initialColumnForm = (): ColumnFormState => ({
 
 const initialPortfolioForm = (): PortfolioFormState => ({
   editingSlug: null,
+  editingStatus: null,
   title: '',
   slug: '',
   slugTouched: false,
@@ -211,6 +248,88 @@ const initialPortfolioForm = (): PortfolioFormState => ({
   thumbnail_url: '',
   gallery_urls: [],
 });
+
+function hasColumnDraftContent(
+  draft: Pick<
+    ColumnFormState,
+    'title' | 'slug' | 'excerpt' | 'content' | 'image_url' | 'faqs'
+  >
+): boolean {
+  return Boolean(
+    draft.title.trim() ||
+      draft.slug.trim() ||
+      draft.excerpt.trim() ||
+      draft.content.trim() ||
+      draft.image_url.trim() ||
+      draft.faqs.some((faq) => faq.question.trim() || faq.answer.trim())
+  );
+}
+
+function hasPortfolioDraftContent(
+  draft: Pick<
+    PortfolioFormState,
+    | 'title'
+    | 'slug'
+    | 'client_name'
+    | 'project_url'
+    | 'summary'
+    | 'content'
+    | 'thumbnail_url'
+    | 'gallery_urls'
+  >
+): boolean {
+  return Boolean(
+    draft.title.trim() ||
+      draft.slug.trim() ||
+      draft.client_name.trim() ||
+      draft.project_url.trim() ||
+      draft.summary.trim() ||
+      draft.content.trim() ||
+      draft.thumbnail_url.trim() ||
+      draft.gallery_urls.some((url) => url.trim().length > 0)
+  );
+}
+
+function readLocalDraft<T>(key: string, validator: (value: T) => boolean): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as T;
+    if (!parsed || typeof parsed !== 'object' || !validator(parsed)) {
+      localStorage.removeItem(key);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalDraft<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+function removeLocalDraft(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function formatAutoSaveTime(isoString: string): string {
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleTimeString('ko-KR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
 
 const AdminPage = () => {
   const [adminPassword, setAdminPassword] = useState<string>(() => {
@@ -231,10 +350,23 @@ const AdminPage = () => {
   const [galleryUrlDraft, setGalleryUrlDraft] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const [submittingAction, setSubmittingAction] = useState<ContentStatus | null>(null);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
   );
+
+  const [pendingColumnDraft, setPendingColumnDraft] = useState<ColumnLocalDraft | null>(() =>
+    readLocalDraft<ColumnLocalDraft>(COLUMN_DRAFT_STORAGE_KEY, hasColumnDraftContent)
+  );
+  const [pendingPortfolioDraft, setPendingPortfolioDraft] = useState<PortfolioLocalDraft | null>(
+    () => readLocalDraft<PortfolioLocalDraft>(PORTFOLIO_DRAFT_STORAGE_KEY, hasPortfolioDraftContent)
+  );
+  const [columnAutoSavedAt, setColumnAutoSavedAt] = useState<string | null>(null);
+  const [portfolioAutoSavedAt, setPortfolioAutoSavedAt] = useState<string | null>(null);
+
+  const columnDraftDirtyRef = useRef(false);
+  const portfolioDraftDirtyRef = useRef(false);
 
   const columnContentRef = useRef<HTMLTextAreaElement | null>(null);
   const portfolioContentRef = useRef<HTMLTextAreaElement | null>(null);
@@ -252,21 +384,29 @@ const AdminPage = () => {
     };
   }, []);
 
-  const loadAll = useCallback(async () => {
-    setLoadingList(true);
-    try {
-      const [cols, ports] = await Promise.all([fetchColumns(), fetchPortfolios()]);
-      setColumns(cols);
-      setPortfolios(ports);
-    } catch (err) {
-      setNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : '데이터를 불러오지 못했습니다.',
-      });
-    } finally {
-      setLoadingList(false);
-    }
-  }, []);
+  const loadAll = useCallback(
+    async (passwordOverride?: string) => {
+      const passwordToUse = passwordOverride ?? adminPassword;
+      if (!passwordToUse) return;
+      setLoadingList(true);
+      try {
+        const [cols, ports] = await Promise.all([
+          fetchAdminColumns(passwordToUse),
+          fetchAdminPortfolios(passwordToUse),
+        ]);
+        setColumns(cols);
+        setPortfolios(ports);
+      } catch (err) {
+        setNotice({
+          type: 'error',
+          message: err instanceof Error ? err.message : '데이터를 불러오지 못했습니다.',
+        });
+      } finally {
+        setLoadingList(false);
+      }
+    },
+    [adminPassword]
+  );
 
   useEffect(() => {
     if (!adminPassword) return;
@@ -276,7 +416,7 @@ const AdminPage = () => {
       .then((ok) => {
         if (!cancelled && ok) {
           setIsAuthenticated(true);
-          loadAll();
+          loadAll(adminPassword);
         }
       })
       .catch(() => {
@@ -294,6 +434,63 @@ const AdminPage = () => {
       cancelled = true;
     };
   }, [adminPassword, loadAll]);
+
+  // 새 칼럼 작성 중 실시간 localStorage 자동 백업
+  useEffect(() => {
+    if (columnForm.editingSlug !== null) return;
+
+    if (hasColumnDraftContent(columnForm)) {
+      columnDraftDirtyRef.current = true;
+      const nowIso = new Date().toISOString();
+      const backup: ColumnLocalDraft = {
+        title: columnForm.title,
+        slug: columnForm.slug,
+        slugTouched: columnForm.slugTouched,
+        category: columnForm.category,
+        author: columnForm.author,
+        excerpt: columnForm.excerpt,
+        content: columnForm.content,
+        image_url: columnForm.image_url,
+        faqs: columnForm.faqs,
+        savedAt: nowIso,
+      };
+      writeLocalDraft(COLUMN_DRAFT_STORAGE_KEY, backup);
+      setColumnAutoSavedAt(formatAutoSaveTime(nowIso));
+      setPendingColumnDraft(null);
+    } else if (columnDraftDirtyRef.current) {
+      removeLocalDraft(COLUMN_DRAFT_STORAGE_KEY);
+      setColumnAutoSavedAt(null);
+    }
+  }, [columnForm]);
+
+  // 새 포트폴리오 작성 중 실시간 localStorage 자동 백업
+  useEffect(() => {
+    if (portfolioForm.editingSlug !== null) return;
+
+    if (hasPortfolioDraftContent(portfolioForm)) {
+      portfolioDraftDirtyRef.current = true;
+      const nowIso = new Date().toISOString();
+      const backup: PortfolioLocalDraft = {
+        title: portfolioForm.title,
+        slug: portfolioForm.slug,
+        slugTouched: portfolioForm.slugTouched,
+        category: portfolioForm.category,
+        client_name: portfolioForm.client_name,
+        project_url: portfolioForm.project_url,
+        summary: portfolioForm.summary,
+        content: portfolioForm.content,
+        thumbnail_url: portfolioForm.thumbnail_url,
+        gallery_urls: portfolioForm.gallery_urls,
+        savedAt: nowIso,
+      };
+      writeLocalDraft(PORTFOLIO_DRAFT_STORAGE_KEY, backup);
+      setPortfolioAutoSavedAt(formatAutoSaveTime(nowIso));
+      setPendingPortfolioDraft(null);
+    } else if (portfolioDraftDirtyRef.current) {
+      removeLocalDraft(PORTFOLIO_DRAFT_STORAGE_KEY);
+      setPortfolioAutoSavedAt(null);
+    }
+  }, [portfolioForm]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -465,34 +662,171 @@ const AdminPage = () => {
     }
   };
 
-  const handleColumnSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const clearColumnLocalBackup = useCallback(() => {
+    removeLocalDraft(COLUMN_DRAFT_STORAGE_KEY);
+    columnDraftDirtyRef.current = false;
+    setColumnAutoSavedAt(null);
+    setPendingColumnDraft(null);
+  }, []);
+
+  const clearPortfolioLocalBackup = useCallback(() => {
+    removeLocalDraft(PORTFOLIO_DRAFT_STORAGE_KEY);
+    portfolioDraftDirtyRef.current = false;
+    setPortfolioAutoSavedAt(null);
+    setPendingPortfolioDraft(null);
+  }, []);
+
+  const handleRestoreColumnDraft = () => {
+    if (!pendingColumnDraft) return;
+    columnDraftDirtyRef.current = true;
+    setActiveTab('columns');
+    setColumnForm({
+      editingSlug: null,
+      editingStatus: null,
+      title: pendingColumnDraft.title || '',
+      slug: pendingColumnDraft.slug || '',
+      slugTouched: Boolean(pendingColumnDraft.slugTouched),
+      category: pendingColumnDraft.category || '마케팅 전략',
+      author: pendingColumnDraft.author || 'NeGen',
+      excerpt: pendingColumnDraft.excerpt || '',
+      content: pendingColumnDraft.content || '',
+      image_url: pendingColumnDraft.image_url || '',
+      faqs: Array.isArray(pendingColumnDraft.faqs) ? pendingColumnDraft.faqs : [],
+    });
+    setColumnAutoSavedAt(formatAutoSaveTime(pendingColumnDraft.savedAt) || null);
+    setPendingColumnDraft(null);
+    selectionByTargetRef.current.column = null;
+    setNotice({ type: 'success', message: '작성 중이던 칼럼 임시저장 내용을 불러왔습니다.' });
+  };
+
+  const handleDiscardColumnDraft = () => {
+    clearColumnLocalBackup();
+    setNotice(null);
+  };
+
+  const handleRestorePortfolioDraft = () => {
+    if (!pendingPortfolioDraft) return;
+    portfolioDraftDirtyRef.current = true;
+    setActiveTab('portfolios');
+    setPortfolioForm({
+      editingSlug: null,
+      editingStatus: null,
+      title: pendingPortfolioDraft.title || '',
+      slug: pendingPortfolioDraft.slug || '',
+      slugTouched: Boolean(pendingPortfolioDraft.slugTouched),
+      category: pendingPortfolioDraft.category || 'Website',
+      client_name: pendingPortfolioDraft.client_name || '',
+      project_url: pendingPortfolioDraft.project_url || '',
+      summary: pendingPortfolioDraft.summary || '',
+      content: pendingPortfolioDraft.content || '',
+      thumbnail_url: pendingPortfolioDraft.thumbnail_url || '',
+      gallery_urls: Array.isArray(pendingPortfolioDraft.gallery_urls)
+        ? pendingPortfolioDraft.gallery_urls
+        : [],
+    });
+    setPortfolioAutoSavedAt(formatAutoSaveTime(pendingPortfolioDraft.savedAt) || null);
+    setPendingPortfolioDraft(null);
+    selectionByTargetRef.current.portfolio = null;
+    setNotice({ type: 'success', message: '작성 중이던 포트폴리오 임시저장 내용을 불러왔습니다.' });
+  };
+
+  const handleDiscardPortfolioDraft = () => {
+    clearPortfolioLocalBackup();
+    setNotice(null);
+  };
+
+  const handleResetColumnForm = () => {
+    clearColumnLocalBackup();
+    setColumnForm(initialColumnForm());
+    selectionByTargetRef.current.column = null;
+  };
+
+  const handleResetPortfolioForm = () => {
+    clearPortfolioLocalBackup();
+    setPortfolioForm(initialPortfolioForm());
+    setGalleryUrlDraft('');
+    selectionByTargetRef.current.portfolio = null;
+  };
+
+  const submitColumn = async (targetStatus: ContentStatus) => {
+    const trimmedTitle = columnForm.title.trim();
+    if (!trimmedTitle) {
+      setNotice({
+        type: 'error',
+        message:
+          targetStatus === 'draft'
+            ? '임시저장을 위해 최소한 제목을 입력해 주세요.'
+            : '제목을 입력해 주세요.',
+      });
+      return;
+    }
+
+    const generatedSlug = columnForm.slug.trim() || createSlug(trimmedTitle);
+    const finalSlug =
+      generatedSlug || (targetStatus === 'draft' ? `draft-${Date.now()}` : '');
+
+    if (targetStatus === 'published') {
+      if (
+        !finalSlug ||
+        !columnForm.category.trim() ||
+        !columnForm.excerpt.trim() ||
+        !columnForm.content.trim()
+      ) {
+        setNotice({
+          type: 'error',
+          message: '발행을 위해 제목, Slug, 카테고리, 요약, 본문을 모두 입력해 주세요.',
+        });
+        return;
+      }
+    }
+
     setSubmitting(true);
+    setSubmittingAction(targetStatus);
     setNotice(null);
 
     try {
       const payload = {
-        slug: columnForm.slug.trim() || createSlug(columnForm.title),
-        title: columnForm.title.trim(),
+        slug: finalSlug,
+        title: trimmedTitle,
         excerpt: columnForm.excerpt.trim(),
         content: columnForm.content.trim(),
         category: columnForm.category.trim(),
         author: columnForm.author.trim() || 'NeGen',
         image_url: columnForm.image_url.trim() || null,
         faq_json: columnForm.faqs.filter((f) => f.question.trim() && f.answer.trim()),
+        status: targetStatus,
       };
+
+      const wasEditing = Boolean(columnForm.editingSlug);
+      const wasDraft = columnForm.editingStatus === 'draft';
 
       if (columnForm.editingSlug) {
         await updateColumn(columnForm.editingSlug, payload, adminPassword);
-        setNotice({ type: 'success', message: '칼럼이 수정되었습니다.' });
       } else {
         await createColumn(payload, adminPassword);
-        setNotice({ type: 'success', message: '새 칼럼이 등록되었습니다.' });
+      }
+
+      if (!wasEditing) {
+        clearColumnLocalBackup();
+      }
+
+      if (targetStatus === 'draft') {
+        setNotice({
+          type: 'success',
+          message: '칼럼이 임시저장되었습니다. 외부 공개 페이지에는 노출되지 않습니다.',
+        });
+      } else if (wasEditing && !wasDraft) {
+        setNotice({ type: 'success', message: '칼럼 수정 내용이 발행되었습니다.' });
+      } else {
+        setNotice({
+          type: 'success',
+          message: '칼럼이 발행되어 공개 페이지에 즉시 노출됩니다.',
+        });
       }
 
       setColumnForm(initialColumnForm());
       selectionByTargetRef.current.column = null;
-      await loadAll();
+      await loadAll(adminPassword);
     } catch (err) {
       setNotice({
         type: 'error',
@@ -500,12 +834,19 @@ const AdminPage = () => {
       });
     } finally {
       setSubmitting(false);
+      setSubmittingAction(null);
     }
+  };
+
+  const handleColumnSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitColumn('published');
   };
 
   const handleEditColumn = (item: ColumnItem) => {
     setColumnForm({
       editingSlug: item.slug,
+      editingStatus: item.status === 'draft' ? 'draft' : 'published',
       title: item.title,
       slug: item.slug,
       slugTouched: true,
@@ -529,7 +870,7 @@ const AdminPage = () => {
         setColumnForm(initialColumnForm());
       }
       setNotice({ type: 'success', message: '칼럼이 삭제되었습니다.' });
-      await loadAll();
+      await loadAll(adminPassword);
     } catch (err) {
       setNotice({
         type: 'error',
@@ -538,15 +879,46 @@ const AdminPage = () => {
     }
   };
 
-  const handlePortfolioSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitPortfolio = async (targetStatus: ContentStatus) => {
+    const trimmedTitle = portfolioForm.title.trim();
+    if (!trimmedTitle) {
+      setNotice({
+        type: 'error',
+        message:
+          targetStatus === 'draft'
+            ? '임시저장을 위해 최소한 프로젝트명을 입력해 주세요.'
+            : '프로젝트명을 입력해 주세요.',
+      });
+      return;
+    }
+
+    const generatedSlug = portfolioForm.slug.trim() || createSlug(trimmedTitle);
+    const finalSlug =
+      generatedSlug || (targetStatus === 'draft' ? `draft-${Date.now()}` : '');
+
+    if (targetStatus === 'published') {
+      if (
+        !finalSlug ||
+        !portfolioForm.category.trim() ||
+        !portfolioForm.summary.trim() ||
+        !portfolioForm.content.trim()
+      ) {
+        setNotice({
+          type: 'error',
+          message: '발행을 위해 프로젝트명, Slug, 카테고리, 요약, 본문을 모두 입력해 주세요.',
+        });
+        return;
+      }
+    }
+
     setSubmitting(true);
+    setSubmittingAction(targetStatus);
     setNotice(null);
 
     try {
       const payload = {
-        slug: portfolioForm.slug.trim() || createSlug(portfolioForm.title),
-        title: portfolioForm.title.trim(),
+        slug: finalSlug,
+        title: trimmedTitle,
         category: portfolioForm.category.trim(),
         client_name: portfolioForm.client_name.trim() || null,
         project_url: portfolioForm.project_url.trim() || null,
@@ -554,20 +926,40 @@ const AdminPage = () => {
         content: portfolioForm.content.trim(),
         thumbnail_url: portfolioForm.thumbnail_url.trim() || null,
         gallery_urls: portfolioForm.gallery_urls.filter((u) => u.trim().length > 0),
+        status: targetStatus,
       };
+
+      const wasEditing = Boolean(portfolioForm.editingSlug);
+      const wasDraft = portfolioForm.editingStatus === 'draft';
 
       if (portfolioForm.editingSlug) {
         await updatePortfolio(portfolioForm.editingSlug, payload, adminPassword);
-        setNotice({ type: 'success', message: '포트폴리오가 수정되었습니다.' });
       } else {
         await createPortfolio(payload, adminPassword);
-        setNotice({ type: 'success', message: '새 포트폴리오가 등록되었습니다.' });
+      }
+
+      if (!wasEditing) {
+        clearPortfolioLocalBackup();
+      }
+
+      if (targetStatus === 'draft') {
+        setNotice({
+          type: 'success',
+          message: '포트폴리오가 임시저장되었습니다. 외부 공개 페이지에는 노출되지 않습니다.',
+        });
+      } else if (wasEditing && !wasDraft) {
+        setNotice({ type: 'success', message: '포트폴리오 수정 내용이 발행되었습니다.' });
+      } else {
+        setNotice({
+          type: 'success',
+          message: '포트폴리오가 발행되어 공개 페이지에 즉시 노출됩니다.',
+        });
       }
 
       setPortfolioForm(initialPortfolioForm());
       selectionByTargetRef.current.portfolio = null;
       setGalleryUrlDraft('');
-      await loadAll();
+      await loadAll(adminPassword);
     } catch (err) {
       setNotice({
         type: 'error',
@@ -575,12 +967,19 @@ const AdminPage = () => {
       });
     } finally {
       setSubmitting(false);
+      setSubmittingAction(null);
     }
+  };
+
+  const handlePortfolioSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitPortfolio('published');
   };
 
   const handleEditPortfolio = (item: PortfolioItem) => {
     setPortfolioForm({
       editingSlug: item.slug,
+      editingStatus: item.status === 'draft' ? 'draft' : 'published',
       title: item.title,
       slug: item.slug,
       slugTouched: true,
@@ -605,7 +1004,7 @@ const AdminPage = () => {
         setPortfolioForm(initialPortfolioForm());
       }
       setNotice({ type: 'success', message: '포트폴리오가 삭제되었습니다.' });
-      await loadAll();
+      await loadAll(adminPassword);
     } catch (err) {
       setNotice({
         type: 'error',
@@ -760,26 +1159,116 @@ const AdminPage = () => {
           </div>
         )}
 
+        {(pendingColumnDraft || pendingPortfolioDraft) && (
+          <div className="space-y-3">
+            {pendingColumnDraft && (
+              <div className="px-5 py-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+                <div className="flex items-center gap-2.5 text-sm">
+                  <RotateCcw className="w-4 h-4 text-amber-600 shrink-0" />
+                  <div>
+                    <span className="font-bold">작성 중이던 임시저장 글이 있습니다.</span>
+                    <span className="ml-2 text-xs text-amber-700 font-medium">
+                      [칼럼{pendingColumnDraft.title ? ` · ${pendingColumnDraft.title}` : ''}]
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRestoreColumnDraft}
+                    className="px-3.5 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-bold hover:bg-amber-700 transition-colors"
+                  >
+                    불러오기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDiscardColumnDraft}
+                    className="px-3.5 py-1.5 bg-white text-amber-900 border border-amber-300 rounded-lg text-xs font-bold hover:bg-amber-100 transition-colors"
+                  >
+                    삭제
+                  </button>
+                </div>
+              </div>
+            )}
+            {pendingPortfolioDraft && (
+              <div className="px-5 py-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+                <div className="flex items-center gap-2.5 text-sm">
+                  <RotateCcw className="w-4 h-4 text-amber-600 shrink-0" />
+                  <div>
+                    <span className="font-bold">작성 중이던 임시저장 글이 있습니다.</span>
+                    <span className="ml-2 text-xs text-amber-700 font-medium">
+                      [포트폴리오
+                      {pendingPortfolioDraft.title ? ` · ${pendingPortfolioDraft.title}` : ''}]
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRestorePortfolioDraft}
+                    className="px-3.5 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-bold hover:bg-amber-700 transition-colors"
+                  >
+                    불러오기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDiscardPortfolioDraft}
+                    className="px-3.5 py-1.5 bg-white text-amber-900 border border-amber-300 rounded-lg text-xs font-bold hover:bg-amber-100 transition-colors"
+                  >
+                    삭제
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {activeTab === 'columns' ? (
           <div className="grid lg:grid-cols-12 gap-8 items-start">
             {/* Column Form */}
             <section className="lg:col-span-7 bg-white rounded-3xl border border-gray-200 p-8 shadow-sm">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-bold text-black">
-                  {columnForm.editingSlug ? '칼럼 수정' : '새 칼럼 작성'}
-                </h2>
-                {columnForm.editingSlug && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setColumnForm(initialColumnForm());
-                      selectionByTargetRef.current.column = null;
-                    }}
-                    className="text-xs font-bold text-gray-500 hover:text-black"
-                  >
-                    + 새 글 작성으로 전환
-                  </button>
-                )}
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-xl font-bold text-black">
+                    {columnForm.editingSlug ? '칼럼 수정' : '새 칼럼 작성'}
+                  </h2>
+                  {columnForm.editingSlug && columnForm.editingStatus && (
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                        columnForm.editingStatus === 'draft'
+                          ? 'bg-amber-100 text-amber-800 border-amber-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      {columnForm.editingStatus === 'draft' ? '임시저장' : '발행됨'}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  {!columnForm.editingSlug && columnAutoSavedAt && (
+                    <span className="text-[11px] text-gray-400 font-medium">
+                      브라우저 자동 백업됨 · {columnAutoSavedAt}
+                    </span>
+                  )}
+                  {columnForm.editingSlug && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setColumnForm(initialColumnForm());
+                        selectionByTargetRef.current.column = null;
+                        setPendingColumnDraft(
+                          readLocalDraft<ColumnLocalDraft>(
+                            COLUMN_DRAFT_STORAGE_KEY,
+                            hasColumnDraftContent
+                          )
+                        );
+                      }}
+                      className="text-xs font-bold text-gray-500 hover:text-black"
+                    >
+                      + 새 글 작성으로 전환
+                    </button>
+                  )}
+                </div>
               </div>
 
               <form onSubmit={handleColumnSubmit} className="space-y-5">
@@ -1018,25 +1507,29 @@ const AdminPage = () => {
                   ))}
                 </div>
 
-                <div className="flex gap-3 pt-2">
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => submitColumn('draft')}
+                    className="px-5 py-3 bg-amber-50 text-amber-800 border border-amber-200 rounded-xl text-sm font-bold hover:bg-amber-100 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                  >
+                    <Save className="w-4 h-4" />
+                    {submitting && submittingAction === 'draft' ? '임시저장 중...' : '임시저장'}
+                  </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-6 py-3 bg-black text-white rounded-xl text-sm font-bold hover:bg-neutral-800 transition-colors disabled:opacity-50"
+                    className="px-6 py-3 bg-black text-white rounded-xl text-sm font-bold hover:bg-neutral-800 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
                   >
-                    {submitting
-                      ? '저장 중...'
-                      : columnForm.editingSlug
-                        ? '칼럼 수정 저장'
-                        : '칼럼 등록'}
+                    <Send className="w-4 h-4" />
+                    {submitting && submittingAction === 'published' ? '발행 중...' : '발행하기'}
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setColumnForm(initialColumnForm());
-                      selectionByTargetRef.current.column = null;
-                    }}
-                    className="px-5 py-3 bg-gray-100 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-200 transition-colors"
+                    disabled={submitting}
+                    onClick={handleResetColumnForm}
+                    className="px-5 py-3 bg-gray-100 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-200 transition-colors disabled:opacity-50"
                   >
                     초기화
                   </button>
@@ -1055,52 +1548,77 @@ const AdminPage = () => {
                 </p>
               ) : (
                 <div className="space-y-3">
-                  {columns.map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-4 rounded-2xl border border-gray-200 hover:border-gray-300 transition-colors space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-2 text-[11px] font-bold text-gray-500">
-                            <span className="px-2 py-0.5 bg-gray-100 rounded text-black">
-                              {item.category}
-                            </span>
-                            <span>{item.author || 'NeGen'}</span>
-                            <span>{formatDisplayDate(item.created_at)}</span>
+                  {columns.map((item) => {
+                    const isDraft = item.status === 'draft';
+                    const isEditing = columnForm.editingSlug === item.slug;
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => handleEditColumn(item)}
+                        className={`p-4 rounded-2xl border transition-colors space-y-2 cursor-pointer ${
+                          isEditing
+                            ? 'border-black bg-gray-50/80'
+                            : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-gray-500">
+                              <span
+                                className={`px-2 py-0.5 rounded border ${
+                                  isDraft
+                                    ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                }`}
+                              >
+                                {isDraft ? '임시저장' : '발행됨'}
+                              </span>
+                              {item.category && (
+                                <span className="px-2 py-0.5 bg-gray-100 rounded text-black">
+                                  {item.category}
+                                </span>
+                              )}
+                              <span>{item.author || 'NeGen'}</span>
+                              <span>{formatDisplayDate(item.created_at)}</span>
+                            </div>
+                            <h3 className="font-bold text-black text-sm truncate">{item.title}</h3>
+                            <p className="text-xs text-gray-400 truncate">/columns/{item.slug}</p>
                           </div>
-                          <h3 className="font-bold text-black text-sm truncate">{item.title}</h3>
-                          <p className="text-xs text-gray-400 truncate">/columns/{item.slug}</p>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <Link
-                            to={`/columns/${encodeURIComponent(item.slug)}`}
-                            target="_blank"
-                            className="p-2 text-gray-400 hover:text-black rounded-lg hover:bg-gray-100"
-                            title="새 창으로 보기"
+                          <div
+                            className="flex items-center gap-1.5 shrink-0"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            <ExternalLink className="w-4 h-4" />
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => handleEditColumn(item)}
-                            className="p-2 text-gray-500 hover:text-black rounded-lg hover:bg-gray-100"
-                            title="수정"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteColumn(item.slug, item.title)}
-                            className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50"
-                            title="삭제"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                            {!isDraft && (
+                              <Link
+                                to={`/columns/${encodeURIComponent(item.slug)}`}
+                                target="_blank"
+                                className="p-2 text-gray-400 hover:text-black rounded-lg hover:bg-gray-100"
+                                title="새 창으로 보기"
+                              >
+                                <ExternalLink className="w-4 h-4" />
+                              </Link>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleEditColumn(item)}
+                              className="p-2 text-gray-500 hover:text-black rounded-lg hover:bg-gray-100"
+                              title="수정"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteColumn(item.slug, item.title)}
+                              className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50"
+                              title="삭제"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -1109,22 +1627,48 @@ const AdminPage = () => {
           <div className="grid lg:grid-cols-12 gap-8 items-start">
             {/* Portfolio Form */}
             <section className="lg:col-span-7 bg-white rounded-3xl border border-gray-200 p-8 shadow-sm">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-bold text-black">
-                  {portfolioForm.editingSlug ? '포트폴리오 수정' : '새 포트폴리오 등록'}
-                </h2>
-                {portfolioForm.editingSlug && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPortfolioForm(initialPortfolioForm());
-                      selectionByTargetRef.current.portfolio = null;
-                    }}
-                    className="text-xs font-bold text-gray-500 hover:text-black"
-                  >
-                    + 새 포트폴리오 등록으로 전환
-                  </button>
-                )}
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-xl font-bold text-black">
+                    {portfolioForm.editingSlug ? '포트폴리오 수정' : '새 포트폴리오 등록'}
+                  </h2>
+                  {portfolioForm.editingSlug && portfolioForm.editingStatus && (
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                        portfolioForm.editingStatus === 'draft'
+                          ? 'bg-amber-100 text-amber-800 border-amber-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      {portfolioForm.editingStatus === 'draft' ? '임시저장' : '발행됨'}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  {!portfolioForm.editingSlug && portfolioAutoSavedAt && (
+                    <span className="text-[11px] text-gray-400 font-medium">
+                      브라우저 자동 백업됨 · {portfolioAutoSavedAt}
+                    </span>
+                  )}
+                  {portfolioForm.editingSlug && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortfolioForm(initialPortfolioForm());
+                        selectionByTargetRef.current.portfolio = null;
+                        setPendingPortfolioDraft(
+                          readLocalDraft<PortfolioLocalDraft>(
+                            PORTFOLIO_DRAFT_STORAGE_KEY,
+                            hasPortfolioDraftContent
+                          )
+                        );
+                      }}
+                      className="text-xs font-bold text-gray-500 hover:text-black"
+                    >
+                      + 새 포트폴리오 등록으로 전환
+                    </button>
+                  )}
+                </div>
               </div>
 
               <form onSubmit={handlePortfolioSubmit} className="space-y-5">
@@ -1373,25 +1917,29 @@ const AdminPage = () => {
                   )}
                 </div>
 
-                <div className="flex gap-3 pt-2">
+                <div className="flex flex-wrap items-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => submitPortfolio('draft')}
+                    className="px-5 py-3 bg-amber-50 text-amber-800 border border-amber-200 rounded-xl text-sm font-bold hover:bg-amber-100 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                  >
+                    <Save className="w-4 h-4" />
+                    {submitting && submittingAction === 'draft' ? '임시저장 중...' : '임시저장'}
+                  </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-6 py-3 bg-black text-white rounded-xl text-sm font-bold hover:bg-neutral-800 transition-colors disabled:opacity-50"
+                    className="px-6 py-3 bg-black text-white rounded-xl text-sm font-bold hover:bg-neutral-800 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
                   >
-                    {submitting
-                      ? '저장 중...'
-                      : portfolioForm.editingSlug
-                        ? '포트폴리오 수정 저장'
-                        : '포트폴리오 등록'}
+                    <Send className="w-4 h-4" />
+                    {submitting && submittingAction === 'published' ? '발행 중...' : '발행하기'}
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setPortfolioForm(initialPortfolioForm());
-                      selectionByTargetRef.current.portfolio = null;
-                    }}
-                    className="px-5 py-3 bg-gray-100 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-200 transition-colors"
+                    disabled={submitting}
+                    onClick={handleResetPortfolioForm}
+                    className="px-5 py-3 bg-gray-100 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-200 transition-colors disabled:opacity-50"
                   >
                     초기화
                   </button>
@@ -1410,60 +1958,85 @@ const AdminPage = () => {
                 </p>
               ) : (
                 <div className="space-y-3">
-                  {portfolios.map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-4 rounded-2xl border border-gray-200 hover:border-gray-300 transition-colors flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        {item.thumbnail_url && (
-                          <img
-                            src={item.thumbnail_url}
-                            alt={item.title}
-                            className="w-12 h-12 rounded-xl object-cover shrink-0 bg-gray-100"
-                          />
-                        )}
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-2 text-[11px] font-bold text-gray-500">
-                            <span className="px-2 py-0.5 bg-gray-100 rounded text-black">
-                              {item.category}
-                            </span>
-                            {item.client_name && <span>{item.client_name}</span>}
+                  {portfolios.map((item) => {
+                    const isDraft = item.status === 'draft';
+                    const isEditing = portfolioForm.editingSlug === item.slug;
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => handleEditPortfolio(item)}
+                        className={`p-4 rounded-2xl border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                          isEditing
+                            ? 'border-black bg-gray-50/80'
+                            : 'border-gray-200 hover:border-gray-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {item.thumbnail_url && (
+                            <img
+                              src={item.thumbnail_url}
+                              alt={item.title}
+                              className="w-12 h-12 rounded-xl object-cover shrink-0 bg-gray-100"
+                            />
+                          )}
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-gray-500">
+                              <span
+                                className={`px-2 py-0.5 rounded border ${
+                                  isDraft
+                                    ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                }`}
+                              >
+                                {isDraft ? '임시저장' : '발행됨'}
+                              </span>
+                              {item.category && (
+                                <span className="px-2 py-0.5 bg-gray-100 rounded text-black">
+                                  {item.category}
+                                </span>
+                              )}
+                              {item.client_name && <span>{item.client_name}</span>}
+                            </div>
+                            <h3 className="font-bold text-black text-sm truncate">{item.title}</h3>
+                            <p className="text-xs text-gray-400 truncate">
+                              /portfolio/{item.slug}
+                            </p>
                           </div>
-                          <h3 className="font-bold text-black text-sm truncate">{item.title}</h3>
-                          <p className="text-xs text-gray-400 truncate">
-                            /portfolio/{item.slug}
-                          </p>
+                        </div>
+                        <div
+                          className="flex items-center gap-1.5 shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {!isDraft && (
+                            <Link
+                              to={`/portfolio/${encodeURIComponent(item.slug)}`}
+                              target="_blank"
+                              className="p-2 text-gray-400 hover:text-black rounded-lg hover:bg-gray-100"
+                              title="새 창으로 보기"
+                            >
+                              <ExternalLink className="w-4 h-4" />
+                            </Link>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleEditPortfolio(item)}
+                            className="p-2 text-gray-500 hover:text-black rounded-lg hover:bg-gray-100"
+                            title="수정"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePortfolio(item.slug, item.title)}
+                            className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50"
+                            title="삭제"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Link
-                          to={`/portfolio/${encodeURIComponent(item.slug)}`}
-                          target="_blank"
-                          className="p-2 text-gray-400 hover:text-black rounded-lg hover:bg-gray-100"
-                          title="새 창으로 보기"
-                        >
-                          <ExternalLink className="w-4 h-4" />
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => handleEditPortfolio(item)}
-                          className="p-2 text-gray-500 hover:text-black rounded-lg hover:bg-gray-100"
-                          title="수정"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePortfolio(item.slug, item.title)}
-                          className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50"
-                          title="삭제"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>

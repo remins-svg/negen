@@ -1,4 +1,4 @@
-import { ColumnRow, FaqItem, PagesFunction, PortfolioRow } from './_shared';
+import { ColumnRow, FaqItem, PagesFunction, PortfolioRow, runWithStatusFallback } from './_shared';
 
 const BOT_UA_PATTERN =
   /bot|crawler|spider|slurp|yeti|daum|naver|googlebot|bingbot|gptbot|oai-searchbot|chatgpt-user|claudebot|anthropic-ai|perplexitybot|google-extended|applebot|bytespider|facebookexternalhit|twitterbot|slackbot|discordbot|kakaotalk-scrap/i;
@@ -142,9 +142,20 @@ export const onRequest: PagesFunction = async (context) => {
   try {
     if (columnMatch) {
       const slug = decodeURIComponent(columnMatch[1]);
-      const column = await env.DB.prepare('SELECT * FROM columns WHERE slug = ?')
-        .bind(slug)
-        .first<ColumnRow>();
+      const column = await runWithStatusFallback(
+        env.DB,
+        'columns',
+        async () =>
+          env.DB.prepare(
+            "SELECT * FROM columns WHERE slug = ? AND COALESCE(status, 'published') = 'published'"
+          )
+            .bind(slug)
+            .first<ColumnRow>(),
+        async () =>
+          env.DB.prepare('SELECT * FROM columns WHERE slug = ?')
+            .bind(slug)
+            .first<ColumnRow>()
+      );
 
       if (!column) return response;
 
@@ -232,9 +243,20 @@ export const onRequest: PagesFunction = async (context) => {
 
     if (portfolioMatch) {
       const slug = decodeURIComponent(portfolioMatch[1]);
-      const portfolio = await env.DB.prepare('SELECT * FROM portfolios WHERE slug = ?')
-        .bind(slug)
-        .first<PortfolioRow>();
+      const portfolio = await runWithStatusFallback(
+        env.DB,
+        'portfolios',
+        async () =>
+          env.DB.prepare(
+            "SELECT * FROM portfolios WHERE slug = ? AND COALESCE(status, 'published') = 'published'"
+          )
+            .bind(slug)
+            .first<PortfolioRow>(),
+        async () =>
+          env.DB.prepare('SELECT * FROM portfolios WHERE slug = ?')
+            .bind(slug)
+            .first<PortfolioRow>()
+      );
 
       if (!portfolio) return response;
 

@@ -1,9 +1,13 @@
 import {
+  ContentStatus,
   PagesFunction,
   PortfolioRow,
   errorResponse,
   jsonResponse,
   normalizeGalleryUrls,
+  normalizeRowStatus,
+  normalizeStatus,
+  runWithStatusFallback,
   sanitizeSlug,
   verifyAdmin,
 } from '../../_shared';
@@ -18,15 +22,26 @@ export const onRequestGet: PagesFunction<'slug'> = async ({ params, env }) => {
     return errorResponse('slug가 필요합니다.', 400);
   }
 
-  const portfolio = await env.DB.prepare('SELECT * FROM portfolios WHERE slug = ?')
-    .bind(slug)
-    .first<PortfolioRow>();
+  const portfolio = await runWithStatusFallback(
+    env.DB,
+    'portfolios',
+    async () =>
+      env.DB.prepare(
+        "SELECT * FROM portfolios WHERE slug = ? AND COALESCE(status, 'published') = 'published'"
+      )
+        .bind(slug)
+        .first<PortfolioRow>(),
+    async () =>
+      env.DB.prepare('SELECT * FROM portfolios WHERE slug = ?')
+        .bind(slug)
+        .first<PortfolioRow>()
+  );
 
   if (!portfolio) {
     return errorResponse('포트폴리오를 찾을 수 없습니다.', 404);
   }
 
-  return jsonResponse({ portfolio });
+  return jsonResponse({ portfolio: normalizeRowStatus(portfolio) });
 };
 
 export const onRequestPut: PagesFunction<'slug'> = async ({ params, request, env }) => {
@@ -57,11 +72,22 @@ export const onRequestPut: PagesFunction<'slug'> = async ({ params, request, env
     return errorResponse('잘못된 JSON 요청입니다.', 400);
   }
 
+  let status: ContentStatus;
+  try {
+    const existingStatus: ContentStatus = existing.status === 'draft' ? 'draft' : 'published';
+    status = normalizeStatus(body.status, existingStatus);
+  } catch (err) {
+    return errorResponse(err instanceof Error ? err.message : '올바르지 않은 status 값입니다.', 400);
+  }
+
   const title = typeof body.title === 'string' ? body.title.trim() : existing.title;
-  const nextSlug =
+  let nextSlug =
     typeof body.slug === 'string' && body.slug.trim()
       ? sanitizeSlug(body.slug)
       : existing.slug;
+  if (status === 'draft' && !nextSlug && title) {
+    nextSlug = existing.slug || `draft-${Date.now()}`;
+  }
   const category = typeof body.category === 'string' ? body.category.trim() : existing.category;
   const clientName =
     body.client_name !== undefined
@@ -93,37 +119,74 @@ export const onRequestPut: PagesFunction<'slug'> = async ({ params, request, env
     }
   }
 
-  if (!nextSlug || !title || !category || !summary || !content) {
-    return errorResponse('slug, title, category, summary, content는 필수 항목입니다.', 400);
+  if (status === 'published') {
+    if (!nextSlug || !title || !category || !summary || !content) {
+      return errorResponse('slug, title, category, summary, content는 필수 항목입니다.', 400);
+    }
+  } else if (!nextSlug || !title) {
+    return errorResponse('임시저장을 위해 제목(title)과 slug가 필요합니다.', 400);
   }
 
   try {
-    await env.DB.prepare(
-      `UPDATE portfolios
-       SET slug = ?, title = ?, category = ?, client_name = ?, summary = ?, content = ?, thumbnail_url = ?, gallery_urls = ?, project_url = ?
-       WHERE slug = ?`
-    )
-      .bind(
-        nextSlug,
-        title,
-        category,
-        clientName,
-        summary,
-        content,
-        thumbnailUrl,
-        galleryUrls,
-        projectUrl,
-        currentSlug
-      )
-      .run();
+    await runWithStatusFallback(
+      env.DB,
+      'portfolios',
+      async () => {
+        await env.DB.prepare(
+          `UPDATE portfolios
+           SET slug = ?, title = ?, category = ?, client_name = ?, summary = ?, content = ?, thumbnail_url = ?, gallery_urls = ?, project_url = ?, status = ?
+           WHERE slug = ?`
+        )
+          .bind(
+            nextSlug,
+            title,
+            category,
+            clientName,
+            summary,
+            content,
+            thumbnailUrl,
+            galleryUrls,
+            projectUrl,
+            status,
+            currentSlug
+          )
+          .run();
+      },
+      async () => {
+        if (status === 'draft') {
+          throw new Error('STATUS_COLUMN_REQUIRED');
+        }
+        await env.DB.prepare(
+          `UPDATE portfolios
+           SET slug = ?, title = ?, category = ?, client_name = ?, summary = ?, content = ?, thumbnail_url = ?, gallery_urls = ?, project_url = ?
+           WHERE slug = ?`
+        )
+          .bind(
+            nextSlug,
+            title,
+            category,
+            clientName,
+            summary,
+            content,
+            thumbnailUrl,
+            galleryUrls,
+            projectUrl,
+            currentSlug
+          )
+          .run();
+      }
+    );
 
     const updated = await env.DB.prepare('SELECT * FROM portfolios WHERE slug = ?')
       .bind(nextSlug)
       .first<PortfolioRow>();
 
-    return jsonResponse({ portfolio: updated });
+    return jsonResponse({ portfolio: updated ? normalizeRowStatus(updated) : null });
   } catch (err) {
     const message = err instanceof Error ? err.message : '';
+    if (message === 'STATUS_COLUMN_REQUIRED') {
+      return errorResponse('D1 portfolios 테이블에 status 컬럼 마이그레이션이 필요합니다.', 500);
+    }
     if (message.toLowerCase().includes('unique')) {
       return errorResponse('이미 존재하는 slug입니다.', 409);
     }
