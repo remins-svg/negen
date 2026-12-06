@@ -22,6 +22,7 @@ export interface R2ObjectBody {
 }
 
 export interface R2Bucket {
+  head?(key: string): Promise<unknown | null>;
   get(key: string): Promise<R2ObjectBody | null>;
   put(
     key: string,
@@ -38,15 +39,15 @@ export interface Env {
   R2_PUBLIC_URL?: string;
 }
 
-export interface EventContext<P extends string = string> {
+export interface EventContext<P extends string = string, V = string> {
   request: Request;
   env: Env;
-  params: Record<P, string>;
+  params: Record<P, V>;
   next: (input?: Request | string) => Promise<Response>;
 }
 
-export type PagesFunction<P extends string = string> = (
-  context: EventContext<P>
+export type PagesFunction<P extends string = string, V = string> = (
+  context: EventContext<P, V>
 ) => Response | Promise<Response>;
 
 export interface FaqItem {

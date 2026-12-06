@@ -8,7 +8,72 @@ type Block =
   | { type: 'h2'; text: string }
   | { type: 'h3'; text: string }
   | { type: 'ul'; items: string[] }
+  | { type: 'img'; alt: string; url: string }
   | { type: 'p'; text: string };
+
+const STANDALONE_IMAGE_RE = /^!\[([^\]]*)\]\(([^)]+)\)$/;
+const INLINE_IMAGE_RE = /!\[([^\]]*)\]\(([^)]+)\)/g;
+
+function normalizeImageUrl(rawTarget: string): string | null {
+  let target = rawTarget.trim();
+  const titleMatch = target.match(/^(\S+)\s+["'][^"']*["']$/);
+  if (titleMatch) {
+    target = titleMatch[1];
+  }
+  if (target.startsWith('<') && target.endsWith('>')) {
+    target = target.slice(1, -1).trim();
+  }
+  if (!target) return null;
+
+  const isRelativePath = target.startsWith('/') && !target.startsWith('//');
+  const isHttpUrl = /^https?:\/\//i.test(target);
+  if (!isRelativePath && !isHttpUrl) {
+    return null;
+  }
+  return target;
+}
+
+function renderInlineImages(text: string): React.ReactNode {
+  INLINE_IMAGE_RE.lastIndex = 0;
+  if (!INLINE_IMAGE_RE.test(text)) {
+    return text;
+  }
+
+  INLINE_IMAGE_RE.lastIndex = 0;
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = INLINE_IMAGE_RE.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+
+    const alt = match[1].trim();
+    const url = normalizeImageUrl(match[2]);
+    if (url) {
+      parts.push(
+        <img
+          key={`inline-img-${match.index}`}
+          src={url}
+          alt={alt}
+          loading="lazy"
+          className="my-4 w-full h-auto block rounded-2xl border border-gray-100 shadow-sm bg-gray-50"
+        />
+      );
+    } else {
+      parts.push(match[0]);
+    }
+
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+
+  return parts;
+}
 
 function parseBlocks(content: string): Block[] {
   const lines = content.replace(/\r\n/g, '\n').split('\n');
@@ -36,6 +101,17 @@ function parseBlocks(content: string): Block[] {
       flushParagraph();
       flushList();
       continue;
+    }
+
+    const imageMatch = line.match(STANDALONE_IMAGE_RE);
+    if (imageMatch) {
+      const url = normalizeImageUrl(imageMatch[2]);
+      if (url) {
+        flushParagraph();
+        flushList();
+        blocks.push({ type: 'img', alt: imageMatch[1].trim(), url });
+        continue;
+      }
     }
 
     if (line.startsWith('### ')) {
@@ -97,18 +173,33 @@ const RichContent: React.FC<RichContentProps> = ({ content }) => {
             </h3>
           );
         }
+        if (block.type === 'img') {
+          return (
+            <figure
+              key={index}
+              className="my-8 rounded-2xl overflow-hidden bg-gray-50 border border-gray-100 shadow-sm"
+            >
+              <img
+                src={block.url}
+                alt={block.alt}
+                loading="lazy"
+                className="w-full h-auto block"
+              />
+            </figure>
+          );
+        }
         if (block.type === 'ul') {
           return (
             <ul key={index} className="list-disc pl-6 space-y-2 text-gray-700">
               {block.items.map((item, itemIdx) => (
-                <li key={itemIdx}>{item}</li>
+                <li key={itemIdx}>{renderInlineImages(item)}</li>
               ))}
             </ul>
           );
         }
         return (
           <p key={index} className="leading-[1.85] text-gray-700">
-            {block.text}
+            {renderInlineImages(block.text)}
           </p>
         );
       })}

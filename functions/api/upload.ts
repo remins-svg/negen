@@ -1,4 +1,4 @@
-import { PagesFunction, errorResponse, jsonResponse, verifyAdmin } from '../_shared';
+import { PagesFunction, R2Bucket, errorResponse, jsonResponse, verifyAdmin } from '../_shared';
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 
@@ -16,6 +16,48 @@ function getSafeExtension(filename: string, mimeType: string): string {
     'image/avif': 'avif',
   };
   return mimeMap[mimeType.toLowerCase()] || 'png';
+}
+
+/**
+ * Preserves Korean/English/digits/hyphens/dots for SEO while replacing spaces with '-'
+ * and avoiding collisions with existing R2 objects via a short date/time prefix.
+ */
+function buildSeoFilenameParts(filename: string, mimeType: string): { baseName: string; ext: string } {
+  const normalized = (filename || 'image').normalize('NFC').trim();
+  const ext = getSafeExtension(normalized, mimeType);
+  const rawBase = normalized.replace(/\.[a-z0-9]+$/i, '');
+
+  const sanitizedBase = rawBase
+    .replace(/\s+/g, '-')
+    .replace(/[^a-zA-Z0-9가-힣ㄱ-ㅎㅏ-ㅣ.-]/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^[.-]+|[.-]+$/g, '');
+
+  return {
+    baseName: sanitizedBase || 'image',
+    ext,
+  };
+}
+
+async function resolveUniqueObjectKey(
+  bucket: R2Bucket,
+  baseName: string,
+  ext: string
+): Promise<string> {
+  const kstNow = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const yyyymm = kstNow.toISOString().slice(0, 7).replace('-', '');
+  const preferredKey = `${yyyymm}-${baseName}.${ext}`;
+
+  if (typeof bucket.head === 'function') {
+    const existing = await bucket.head(preferredKey);
+    if (!existing) {
+      return preferredKey;
+    }
+  }
+
+  const stamp = kstNow.toISOString().slice(0, 19).replace(/[-:T]/g, '');
+  const shortId = crypto.randomUUID().replace(/-/g, '').slice(0, 4);
+  return `${stamp}-${shortId}-${baseName}.${ext}`;
 }
 
 export const onRequestPost: PagesFunction = async ({ request, env }) => {
@@ -50,9 +92,8 @@ export const onRequestPost: PagesFunction = async ({ request, env }) => {
     return errorResponse('이미지 파일만 업로드할 수 있습니다.', 400);
   }
 
-  const ext = getSafeExtension(file.name || 'image', file.type || 'image/png');
-  const randomId = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
-  const key = `${Date.now()}-${randomId}.${ext}`;
+  const { baseName, ext } = buildSeoFilenameParts(file.name || 'image', file.type || 'image/png');
+  const key = await resolveUniqueObjectKey(env.BUCKET, baseName, ext);
 
   await env.BUCKET.put(key, await file.arrayBuffer(), {
     httpMetadata: {

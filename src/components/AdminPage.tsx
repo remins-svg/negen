@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Edit3,
   ExternalLink,
   FileText,
   FolderKanban,
+  ImagePlus,
   Lock,
   LogOut,
   Plus,
@@ -38,6 +39,124 @@ import {
 const ADMIN_SESSION_KEY = 'negen_admin_password';
 
 type TabKey = 'columns' | 'portfolios';
+type ContentTarget = 'column' | 'portfolio';
+
+function getAltFromFilename(filename: string): string {
+  const normalized = filename.normalize('NFC').trim();
+  const withoutExt = normalized.replace(/\.[^/.]+$/, '').trim();
+  return withoutExt || '이미지 설명을 입력하세요';
+}
+
+function insertMarkdownAtCursor(
+  currentText: string,
+  snippet: string,
+  start: number,
+  end: number
+): { nextText: string; nextCursor: number } {
+  const safeStart = Math.max(0, Math.min(start, currentText.length));
+  const safeEnd = Math.max(safeStart, Math.min(end, currentText.length));
+  const before = currentText.slice(0, safeStart);
+  const after = currentText.slice(safeEnd);
+
+  const leadingBreak =
+    before.length === 0
+      ? ''
+      : before.endsWith('\n\n')
+        ? ''
+        : before.endsWith('\n')
+          ? '\n'
+          : '\n\n';
+
+  const trailingBreak =
+    after.length === 0
+      ? ''
+      : after.startsWith('\n\n')
+        ? ''
+        : after.startsWith('\n')
+          ? '\n'
+          : '\n\n';
+
+  const inserted = `${leadingBreak}${snippet}${trailingBreak}`;
+  const nextText = `${before}${inserted}${after}`;
+  const nextCursor = before.length + leadingBreak.length + snippet.length;
+  return { nextText, nextCursor };
+}
+
+interface ContentEditorFieldProps {
+  label: string;
+  placeholder: string;
+  rows: number;
+  value: string;
+  textareaRef: React.RefObject<HTMLTextAreaElement | null>;
+  uploading: boolean;
+  disabledUpload: boolean;
+  onChange: (nextValue: string) => void;
+  onSelectionChange: (el: HTMLTextAreaElement) => void;
+  onInsertImages: (e: React.ChangeEvent<HTMLInputElement>) => void;
+}
+
+const ContentEditorField: React.FC<ContentEditorFieldProps> = ({
+  label,
+  placeholder,
+  rows,
+  value,
+  textareaRef,
+  uploading,
+  disabledUpload,
+  onChange,
+  onSelectionChange,
+  onInsertImages,
+}) => (
+  <div>
+    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+      <label className="block text-xs font-bold text-gray-600">{label}</label>
+      <span className="text-[11px] text-gray-400">
+        `## 제목`, `### 소제목`, `- 목록`, `![설명](URL)` 마크다운 지원
+      </span>
+    </div>
+    <div className="rounded-xl border border-gray-200 overflow-hidden focus-within:border-black transition-colors bg-white">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-gray-50 border-b border-gray-200">
+        <label
+          className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
+            disabledUpload
+              ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+              : 'bg-gray-900 text-white hover:bg-black cursor-pointer'
+          }`}
+        >
+          <ImagePlus className="w-3.5 h-3.5" />
+          {uploading ? '이미지 업로드 중...' : '본문 이미지 삽입'}
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            disabled={disabledUpload}
+            onChange={onInsertImages}
+          />
+        </label>
+        <span className="text-[11px] text-gray-400">
+          다중 선택 가능 · 커서 위치에 자동 삽입
+        </span>
+      </div>
+      <textarea
+        ref={textareaRef}
+        required
+        rows={rows}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          onSelectionChange(e.currentTarget);
+        }}
+        onSelect={(e) => onSelectionChange(e.currentTarget)}
+        onClick={(e) => onSelectionChange(e.currentTarget)}
+        onKeyUp={(e) => onSelectionChange(e.currentTarget)}
+        onBlur={(e) => onSelectionChange(e.currentTarget)}
+        placeholder={placeholder}
+        className="w-full px-4 py-3 text-sm focus:outline-none leading-relaxed block resize-y"
+      />
+    </div>
+  </div>
+);
 
 interface ColumnFormState {
   editingSlug: string | null;
@@ -116,6 +235,22 @@ const AdminPage = () => {
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
   );
+
+  const columnContentRef = useRef<HTMLTextAreaElement | null>(null);
+  const portfolioContentRef = useRef<HTMLTextAreaElement | null>(null);
+  const selectionByTargetRef = useRef<
+    Record<ContentTarget, { start: number; end: number } | null>
+  >({
+    column: null,
+    portfolio: null,
+  });
+
+  const recordSelection = useCallback((target: ContentTarget, el: HTMLTextAreaElement) => {
+    selectionByTargetRef.current[target] = {
+      start: el.selectionStart ?? el.value.length,
+      end: el.selectionEnd ?? el.value.length,
+    };
+  }, []);
 
   const loadAll = useCallback(async () => {
     setLoadingList(true);
@@ -265,6 +400,71 @@ const AdminPage = () => {
     }
   };
 
+  const handleContentImageUpload = async (
+    target: ContentTarget,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files: File[] = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const fieldKey = `${target}-content-image`;
+    const textareaEl =
+      target === 'column' ? columnContentRef.current : portfolioContentRef.current;
+    const savedSelection = selectionByTargetRef.current[target];
+
+    setUploadingField(fieldKey);
+    setNotice(null);
+
+    try {
+      const markdownSnippets: string[] = [];
+      for (const file of files) {
+        const url = await uploadImage(file, adminPassword);
+        const alt = getAltFromFilename(file.name);
+        markdownSnippets.push(`![${alt}](${url})`);
+      }
+
+      const combinedSnippet = markdownSnippets.join('\n\n');
+      const currentValue =
+        textareaEl?.value ?? (target === 'column' ? columnForm.content : portfolioForm.content);
+      const start = savedSelection?.start ?? currentValue.length;
+      const end = savedSelection?.end ?? currentValue.length;
+      const { nextCursor } = insertMarkdownAtCursor(currentValue, combinedSnippet, start, end);
+
+      if (target === 'column') {
+        setColumnForm((prev) => ({
+          ...prev,
+          content: insertMarkdownAtCursor(prev.content, combinedSnippet, start, end).nextText,
+        }));
+      } else {
+        setPortfolioForm((prev) => ({
+          ...prev,
+          content: insertMarkdownAtCursor(prev.content, combinedSnippet, start, end).nextText,
+        }));
+      }
+
+      selectionByTargetRef.current[target] = { start: nextCursor, end: nextCursor };
+      requestAnimationFrame(() => {
+        if (textareaEl) {
+          textareaEl.focus();
+          textareaEl.setSelectionRange(nextCursor, nextCursor);
+        }
+      });
+
+      setNotice({
+        type: 'success',
+        message: `본문 이미지 ${markdownSnippets.length}건이 업로드 및 삽입되었습니다.`,
+      });
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        message: err instanceof Error ? err.message : '본문 이미지 업로드에 실패했습니다.',
+      });
+    } finally {
+      setUploadingField(null);
+    }
+  };
+
   const handleColumnSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -291,6 +491,7 @@ const AdminPage = () => {
       }
 
       setColumnForm(initialColumnForm());
+      selectionByTargetRef.current.column = null;
       await loadAll();
     } catch (err) {
       setNotice({
@@ -315,6 +516,7 @@ const AdminPage = () => {
       image_url: item.image_url || '',
       faqs: parseFaqList(item.faq_json),
     });
+    selectionByTargetRef.current.column = null;
     setNotice(null);
   };
 
@@ -363,6 +565,7 @@ const AdminPage = () => {
       }
 
       setPortfolioForm(initialPortfolioForm());
+      selectionByTargetRef.current.portfolio = null;
       setGalleryUrlDraft('');
       await loadAll();
     } catch (err) {
@@ -389,6 +592,7 @@ const AdminPage = () => {
       thumbnail_url: item.thumbnail_url || '',
       gallery_urls: parseGalleryList(item.gallery_urls),
     });
+    selectionByTargetRef.current.portfolio = null;
     setNotice(null);
   };
 
@@ -567,7 +771,10 @@ const AdminPage = () => {
                 {columnForm.editingSlug && (
                   <button
                     type="button"
-                    onClick={() => setColumnForm(initialColumnForm())}
+                    onClick={() => {
+                      setColumnForm(initialColumnForm());
+                      selectionByTargetRef.current.column = null;
+                    }}
                     className="text-xs font-bold text-gray-500 hover:text-black"
                   >
                     + 새 글 작성으로 전환
@@ -717,24 +924,20 @@ const AdminPage = () => {
                   )}
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-bold text-gray-600">본문 *</label>
-                    <span className="text-[11px] text-gray-400">
-                      `## 제목`, `### 소제목`, `- 목록` 마크다운 지원
-                    </span>
-                  </div>
-                  <textarea
-                    required
-                    rows={10}
-                    value={columnForm.content}
-                    onChange={(e) =>
-                      setColumnForm((prev) => ({ ...prev, content: e.target.value }))
-                    }
-                    placeholder="칼럼 본문을 입력하세요."
-                    className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-black leading-relaxed"
-                  />
-                </div>
+                <ContentEditorField
+                  label="본문 *"
+                  placeholder="칼럼 본문을 입력하세요."
+                  rows={10}
+                  value={columnForm.content}
+                  textareaRef={columnContentRef}
+                  uploading={uploadingField === 'column-content-image'}
+                  disabledUpload={uploadingField !== null}
+                  onChange={(nextValue) =>
+                    setColumnForm((prev) => ({ ...prev, content: nextValue }))
+                  }
+                  onSelectionChange={(el) => recordSelection('column', el)}
+                  onInsertImages={(e) => handleContentImageUpload('column', e)}
+                />
 
                 {/* AEO FAQ Builder */}
                 <div className="pt-4 border-t border-gray-100 space-y-4">
@@ -829,7 +1032,10 @@ const AdminPage = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setColumnForm(initialColumnForm())}
+                    onClick={() => {
+                      setColumnForm(initialColumnForm());
+                      selectionByTargetRef.current.column = null;
+                    }}
                     className="px-5 py-3 bg-gray-100 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-200 transition-colors"
                   >
                     초기화
@@ -910,7 +1116,10 @@ const AdminPage = () => {
                 {portfolioForm.editingSlug && (
                   <button
                     type="button"
-                    onClick={() => setPortfolioForm(initialPortfolioForm())}
+                    onClick={() => {
+                      setPortfolioForm(initialPortfolioForm());
+                      selectionByTargetRef.current.portfolio = null;
+                    }}
                     className="text-xs font-bold text-gray-500 hover:text-black"
                   >
                     + 새 포트폴리오 등록으로 전환
@@ -1040,21 +1249,20 @@ const AdminPage = () => {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-gray-600 mb-1.5">
-                    상세 설명 *
-                  </label>
-                  <textarea
-                    required
-                    rows={6}
-                    value={portfolioForm.content}
-                    onChange={(e) =>
-                      setPortfolioForm((prev) => ({ ...prev, content: e.target.value }))
-                    }
-                    placeholder="프로젝트 배경, 전략, 결과 등을 입력하세요."
-                    className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-black leading-relaxed"
-                  />
-                </div>
+                <ContentEditorField
+                  label="본문 (상세 설명) *"
+                  placeholder="프로젝트 배경, 전략, 결과 등을 입력하세요."
+                  rows={6}
+                  value={portfolioForm.content}
+                  textareaRef={portfolioContentRef}
+                  uploading={uploadingField === 'portfolio-content-image'}
+                  disabledUpload={uploadingField !== null}
+                  onChange={(nextValue) =>
+                    setPortfolioForm((prev) => ({ ...prev, content: nextValue }))
+                  }
+                  onSelectionChange={(el) => recordSelection('portfolio', el)}
+                  onInsertImages={(e) => handleContentImageUpload('portfolio', e)}
+                />
 
                 <div>
                   <label className="block text-xs font-bold text-gray-600 mb-1.5">
@@ -1179,7 +1387,10 @@ const AdminPage = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPortfolioForm(initialPortfolioForm())}
+                    onClick={() => {
+                      setPortfolioForm(initialPortfolioForm());
+                      selectionByTargetRef.current.portfolio = null;
+                    }}
                     className="px-5 py-3 bg-gray-100 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-200 transition-colors"
                   >
                     초기화
