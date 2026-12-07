@@ -29,6 +29,7 @@ import {
   uploadImage,
   verifyAdminPassword,
 } from '../lib/api';
+import { optimizeImageFile } from '../lib/imageOptimizer';
 import {
   ColumnItem,
   ContentStatus,
@@ -46,6 +47,7 @@ const PORTFOLIO_DRAFT_STORAGE_KEY = 'negen_admin_draft_portfolio_v1';
 
 type TabKey = 'columns' | 'portfolios';
 type ContentTarget = 'column' | 'portfolio';
+type UploadPhase = 'optimizing' | 'uploading';
 
 function getAltFromFilename(filename: string): string {
   const normalized = filename.normalize('NFC').trim();
@@ -95,6 +97,7 @@ interface ContentEditorFieldProps {
   value: string;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   uploading: boolean;
+  uploadPhase: UploadPhase | null;
   disabledUpload: boolean;
   onChange: (nextValue: string) => void;
   onSelectionChange: (el: HTMLTextAreaElement) => void;
@@ -108,6 +111,7 @@ const ContentEditorField: React.FC<ContentEditorFieldProps> = ({
   value,
   textareaRef,
   uploading,
+  uploadPhase,
   disabledUpload,
   onChange,
   onSelectionChange,
@@ -130,7 +134,11 @@ const ContentEditorField: React.FC<ContentEditorFieldProps> = ({
           }`}
         >
           <ImagePlus className="w-3.5 h-3.5" />
-          {uploading ? '이미지 업로드 중...' : '본문 이미지 삽입'}
+          {uploading
+            ? uploadPhase === 'optimizing'
+              ? '이미지 최적화 중...'
+              : '업로드 중...'
+            : '본문 이미지 삽입'}
           <input
             type="file"
             accept="image/*"
@@ -352,6 +360,7 @@ const AdminPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submittingAction, setSubmittingAction] = useState<ContentStatus | null>(null);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [uploadPhase, setUploadPhase] = useState<UploadPhase | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
   );
@@ -524,15 +533,40 @@ const AdminPage = () => {
     setNotice(null);
   };
 
+  const getUploadButtonLabel = (fieldKey: string, idleLabel: string): string => {
+    if (uploadingField !== fieldKey) return idleLabel;
+    return uploadPhase === 'optimizing' ? '이미지 최적화 중...' : '업로드 중...';
+  };
+
+  const optimizeAndUploadFiles = async (
+    fieldKey: string,
+    files: File[]
+  ): Promise<{ url: string; originalName: string }[]> => {
+    setUploadingField(fieldKey);
+    setUploadPhase('optimizing');
+    const optimizedFiles: { file: File; originalName: string }[] = [];
+    for (const file of files) {
+      const optimized = await optimizeImageFile(file);
+      optimizedFiles.push({ file: optimized, originalName: file.name });
+    }
+
+    setUploadPhase('uploading');
+    const results: { url: string; originalName: string }[] = [];
+    for (const item of optimizedFiles) {
+      const url = await uploadImage(item.file, adminPassword);
+      results.push({ url, originalName: item.originalName });
+    }
+    return results;
+  };
+
   const handleColumnFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
-    setUploadingField('column-image');
     setNotice(null);
     try {
-      const url = await uploadImage(file, adminPassword);
+      const [{ url }] = await optimizeAndUploadFiles('column-image', [file]);
       setColumnForm((prev) => ({ ...prev, image_url: url }));
       setNotice({ type: 'success', message: '대표 이미지가 R2에 업로드되었습니다.' });
     } catch (err) {
@@ -542,6 +576,7 @@ const AdminPage = () => {
       });
     } finally {
       setUploadingField(null);
+      setUploadPhase(null);
     }
   };
 
@@ -550,10 +585,9 @@ const AdminPage = () => {
     e.target.value = '';
     if (!file) return;
 
-    setUploadingField('portfolio-thumb');
     setNotice(null);
     try {
-      const url = await uploadImage(file, adminPassword);
+      const [{ url }] = await optimizeAndUploadFiles('portfolio-thumb', [file]);
       setPortfolioForm((prev) => ({ ...prev, thumbnail_url: url }));
       setNotice({ type: 'success', message: '썸네일 이미지가 R2에 업로드되었습니다.' });
     } catch (err) {
@@ -563,6 +597,7 @@ const AdminPage = () => {
       });
     } finally {
       setUploadingField(null);
+      setUploadPhase(null);
     }
   };
 
@@ -571,14 +606,10 @@ const AdminPage = () => {
     e.target.value = '';
     if (files.length === 0) return;
 
-    setUploadingField('portfolio-gallery');
     setNotice(null);
     try {
-      const uploadedUrls: string[] = [];
-      for (const file of files) {
-        const url = await uploadImage(file, adminPassword);
-        uploadedUrls.push(url);
-      }
+      const uploaded = await optimizeAndUploadFiles('portfolio-gallery', files);
+      const uploadedUrls = uploaded.map((item) => item.url);
       setPortfolioForm((prev) => ({
         ...prev,
         gallery_urls: [...prev.gallery_urls, ...uploadedUrls],
@@ -594,6 +625,7 @@ const AdminPage = () => {
       });
     } finally {
       setUploadingField(null);
+      setUploadPhase(null);
     }
   };
 
@@ -610,16 +642,14 @@ const AdminPage = () => {
       target === 'column' ? columnContentRef.current : portfolioContentRef.current;
     const savedSelection = selectionByTargetRef.current[target];
 
-    setUploadingField(fieldKey);
     setNotice(null);
 
     try {
-      const markdownSnippets: string[] = [];
-      for (const file of files) {
-        const url = await uploadImage(file, adminPassword);
-        const alt = getAltFromFilename(file.name);
-        markdownSnippets.push(`![${alt}](${url})`);
-      }
+      const uploaded = await optimizeAndUploadFiles(fieldKey, files);
+      const markdownSnippets = uploaded.map(({ url, originalName }) => {
+        const alt = getAltFromFilename(originalName);
+        return `![${alt}](${url})`;
+      });
 
       const combinedSnippet = markdownSnippets.join('\n\n');
       const currentValue =
@@ -659,6 +689,7 @@ const AdminPage = () => {
       });
     } finally {
       setUploadingField(null);
+      setUploadPhase(null);
     }
   };
 
@@ -1390,9 +1421,15 @@ const AdminPage = () => {
                       placeholder="파일 업로드 시 자동 입력됩니다"
                       className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-black"
                     />
-                    <label className="px-4 py-2.5 bg-gray-900 text-white rounded-xl text-xs font-bold cursor-pointer hover:bg-black transition-colors flex items-center gap-1.5 shrink-0">
+                    <label
+                      className={`px-4 py-2.5 bg-gray-900 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shrink-0 ${
+                        uploadingField !== null
+                          ? 'opacity-60 cursor-not-allowed'
+                          : 'cursor-pointer hover:bg-black'
+                      }`}
+                    >
                       <Upload className="w-4 h-4" />
-                      {uploadingField === 'column-image' ? '업로드 중...' : '이미지 선택'}
+                      {getUploadButtonLabel('column-image', '이미지 선택')}
                       <input
                         type="file"
                         accept="image/*"
@@ -1420,6 +1457,7 @@ const AdminPage = () => {
                   value={columnForm.content}
                   textareaRef={columnContentRef}
                   uploading={uploadingField === 'column-content-image'}
+                  uploadPhase={uploadPhase}
                   disabledUpload={uploadingField !== null}
                   onChange={(nextValue) =>
                     setColumnForm((prev) => ({ ...prev, content: nextValue }))
@@ -1800,6 +1838,7 @@ const AdminPage = () => {
                   value={portfolioForm.content}
                   textareaRef={portfolioContentRef}
                   uploading={uploadingField === 'portfolio-content-image'}
+                  uploadPhase={uploadPhase}
                   disabledUpload={uploadingField !== null}
                   onChange={(nextValue) =>
                     setPortfolioForm((prev) => ({ ...prev, content: nextValue }))
@@ -1822,9 +1861,15 @@ const AdminPage = () => {
                       placeholder="파일 업로드 시 자동 입력됩니다"
                       className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-black"
                     />
-                    <label className="px-4 py-2.5 bg-gray-900 text-white rounded-xl text-xs font-bold cursor-pointer hover:bg-black transition-colors flex items-center gap-1.5 shrink-0">
+                    <label
+                      className={`px-4 py-2.5 bg-gray-900 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shrink-0 ${
+                        uploadingField !== null
+                          ? 'opacity-60 cursor-not-allowed'
+                          : 'cursor-pointer hover:bg-black'
+                      }`}
+                    >
                       <Upload className="w-4 h-4" />
-                      {uploadingField === 'portfolio-thumb' ? '업로드 중...' : '썸네일 선택'}
+                      {getUploadButtonLabel('portfolio-thumb', '썸네일 선택')}
                       <input
                         type="file"
                         accept="image/*"
@@ -1851,9 +1896,15 @@ const AdminPage = () => {
                     <label className="block text-xs font-bold text-gray-600">
                       갤러리 이미지 목록
                     </label>
-                    <label className="px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-black rounded-lg text-xs font-bold cursor-pointer transition-colors flex items-center gap-1.5">
+                    <label
+                      className={`px-3.5 py-2 bg-gray-100 text-black rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                        uploadingField !== null
+                          ? 'opacity-60 cursor-not-allowed'
+                          : 'hover:bg-gray-200 cursor-pointer'
+                      }`}
+                    >
                       <Upload className="w-3.5 h-3.5" />
-                      {uploadingField === 'portfolio-gallery' ? '업로드 중...' : '다중 이미지 업로드'}
+                      {getUploadButtonLabel('portfolio-gallery', '다중 이미지 업로드')}
                       <input
                         type="file"
                         accept="image/*"
