@@ -1,18 +1,27 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Bold,
+  ChevronDown,
   Edit3,
   ExternalLink,
   FileText,
   FolderKanban,
+  Heading2,
+  Heading3,
   ImagePlus,
   Lock,
   LogOut,
+  Minus,
+  Palette,
   Plus,
+  Quote,
   RotateCcw,
   Save,
   Send,
+  Table,
   Trash2,
+  Underline,
   Upload,
   X,
 } from 'lucide-react';
@@ -29,6 +38,15 @@ import {
   uploadImage,
   verifyAdminPassword,
 } from '../lib/api';
+import {
+  applyColorSpan,
+  applyLinePrefix,
+  DEFAULT_MARKDOWN_TABLE_TEMPLATE,
+  EDITOR_COLOR_OPTIONS,
+  insertMarkdownAtCursor,
+  TextSelectionResult,
+  wrapInlineFormat,
+} from '../lib/editorFormatting';
 import { optimizeImageFile } from '../lib/imageOptimizer';
 import {
   ColumnItem,
@@ -55,41 +73,6 @@ function getAltFromFilename(filename: string): string {
   return withoutExt || '이미지 설명을 입력하세요';
 }
 
-function insertMarkdownAtCursor(
-  currentText: string,
-  snippet: string,
-  start: number,
-  end: number
-): { nextText: string; nextCursor: number } {
-  const safeStart = Math.max(0, Math.min(start, currentText.length));
-  const safeEnd = Math.max(safeStart, Math.min(end, currentText.length));
-  const before = currentText.slice(0, safeStart);
-  const after = currentText.slice(safeEnd);
-
-  const leadingBreak =
-    before.length === 0
-      ? ''
-      : before.endsWith('\n\n')
-        ? ''
-        : before.endsWith('\n')
-          ? '\n'
-          : '\n\n';
-
-  const trailingBreak =
-    after.length === 0
-      ? ''
-      : after.startsWith('\n\n')
-        ? ''
-        : after.startsWith('\n')
-          ? '\n'
-          : '\n\n';
-
-  const inserted = `${leadingBreak}${snippet}${trailingBreak}`;
-  const nextText = `${before}${inserted}${after}`;
-  const nextCursor = before.length + leadingBreak.length + snippet.length;
-  return { nextText, nextCursor };
-}
-
 interface ContentEditorFieldProps {
   label: string;
   placeholder: string;
@@ -104,6 +87,9 @@ interface ContentEditorFieldProps {
   onInsertImages: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
+const TOOLBAR_BUTTON_CLASS =
+  'inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold text-gray-700 hover:text-black hover:bg-gray-200/70 active:bg-gray-200 transition-colors cursor-pointer';
+
 const ContentEditorField: React.FC<ContentEditorFieldProps> = ({
   label,
   placeholder,
@@ -116,61 +102,254 @@ const ContentEditorField: React.FC<ContentEditorFieldProps> = ({
   onChange,
   onSelectionChange,
   onInsertImages,
-}) => (
-  <div>
-    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-      <label className="block text-xs font-bold text-gray-600">{label}</label>
-      <span className="text-[11px] text-gray-400">
-        `## 제목`, `### 소제목`, `- 목록`, `![설명](URL)` 마크다운 지원
-      </span>
-    </div>
-    <div className="rounded-xl border border-gray-200 overflow-hidden focus-within:border-black transition-colors bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-gray-50 border-b border-gray-200">
-        <label
-          className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
-            disabledUpload
-              ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-              : 'bg-gray-900 text-white hover:bg-black cursor-pointer'
-          }`}
-        >
-          <ImagePlus className="w-3.5 h-3.5" />
-          {uploading
-            ? uploadPhase === 'optimizing'
-              ? '이미지 최적화 중...'
-              : '업로드 중...'
-            : '본문 이미지 삽입'}
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-            className="hidden"
-            disabled={disabledUpload}
-            onChange={onInsertImages}
-          />
-        </label>
+}) => {
+  const [colorMenuOpen, setColorMenuOpen] = useState(false);
+  const colorPickerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!colorMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        colorPickerRef.current &&
+        !colorPickerRef.current.contains(event.target as Node)
+      ) {
+        setColorMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setColorMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [colorMenuOpen]);
+
+  const applyTransform = (
+    transform: (text: string, start: number, end: number) => TextSelectionResult
+  ) => {
+    const el = textareaRef.current;
+    const currentText = el?.value ?? value;
+    const start = el?.selectionStart ?? currentText.length;
+    const end = el?.selectionEnd ?? currentText.length;
+    const result = transform(currentText, start, end);
+
+    onChange(result.nextText);
+    requestAnimationFrame(() => {
+      if (el) {
+        el.focus();
+        el.setSelectionRange(result.selectionStart, result.selectionEnd);
+        onSelectionChange(el);
+      }
+    });
+  };
+
+  const applyBlockInsertion = (snippet: string) => {
+    applyTransform((text, start, end) => {
+      const { nextText, nextCursor } = insertMarkdownAtCursor(text, snippet, start, end);
+      return { nextText, selectionStart: nextCursor, selectionEnd: nextCursor };
+    });
+  };
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+        <label className="block text-xs font-bold text-gray-600">{label}</label>
         <span className="text-[11px] text-gray-400">
-          다중 선택 가능 · 커서 위치에 자동 삽입
+          마크다운 및 HTML(`&lt;table&gt;`, `&lt;u&gt;`, `&lt;span&gt;`) 직접 입력 가능
         </span>
       </div>
-      <textarea
-        ref={textareaRef}
-        required
-        rows={rows}
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-          onSelectionChange(e.currentTarget);
-        }}
-        onSelect={(e) => onSelectionChange(e.currentTarget)}
-        onClick={(e) => onSelectionChange(e.currentTarget)}
-        onKeyUp={(e) => onSelectionChange(e.currentTarget)}
-        onBlur={(e) => onSelectionChange(e.currentTarget)}
-        placeholder={placeholder}
-        className="w-full px-4 py-3 text-sm focus:outline-none leading-relaxed block resize-y"
-      />
+      <div className="rounded-xl border border-gray-200 focus-within:border-black transition-colors bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 bg-gray-50 border-b border-gray-200 rounded-t-xl">
+          <div className="flex flex-wrap items-center gap-0.5">
+            <button
+              type="button"
+              title="H2 소제목 (## )"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() =>
+                applyTransform((text, start, end) =>
+                  applyLinePrefix(text, start, end, '## ')
+                )
+              }
+              className={TOOLBAR_BUTTON_CLASS}
+            >
+              <Heading2 className="w-3.5 h-3.5" />
+              <span>H2</span>
+            </button>
+            <button
+              type="button"
+              title="H3 소제목 (### )"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() =>
+                applyTransform((text, start, end) =>
+                  applyLinePrefix(text, start, end, '### ')
+                )
+              }
+              className={TOOLBAR_BUTTON_CLASS}
+            >
+              <Heading3 className="w-3.5 h-3.5" />
+              <span>H3</span>
+            </button>
+
+            <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
+
+            <button
+              type="button"
+              title="굵게 (**텍스트**)"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() =>
+                applyTransform((text, start, end) =>
+                  wrapInlineFormat(text, start, end, '**', '**', '굵은 텍스트')
+                )
+              }
+              className={TOOLBAR_BUTTON_CLASS}
+            >
+              <Bold className="w-3.5 h-3.5" />
+              <span>굵게</span>
+            </button>
+            <button
+              type="button"
+              title="밑줄 (<u>텍스트</u>)"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() =>
+                applyTransform((text, start, end) =>
+                  wrapInlineFormat(text, start, end, '<u>', '</u>', '밑줄 텍스트')
+                )
+              }
+              className={TOOLBAR_BUTTON_CLASS}
+            >
+              <Underline className="w-3.5 h-3.5" />
+              <span>밑줄</span>
+            </button>
+
+            <div className="relative" ref={colorPickerRef}>
+              <button
+                type="button"
+                title="글자색 선택"
+                aria-expanded={colorMenuOpen}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setColorMenuOpen((prev) => !prev)}
+                className={TOOLBAR_BUTTON_CLASS}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span>글자색</span>
+                <ChevronDown className="w-3 h-3 text-gray-500" />
+              </button>
+              {colorMenuOpen && (
+                <div className="absolute left-0 top-full mt-1.5 z-30 w-40 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
+                  {EDITOR_COLOR_OPTIONS.map((option) => (
+                    <button
+                      key={option.hex}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        applyTransform((text, start, end) =>
+                          applyColorSpan(text, start, end, option.hex)
+                        );
+                        setColorMenuOpen(false);
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-100 hover:text-black transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <span
+                          className={`w-3 h-3 rounded-full border border-black/10 ${option.swatchClass}`}
+                        />
+                        {option.label}
+                      </span>
+                      <span className="text-[10px] text-gray-400 font-mono">
+                        {option.hex}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <span className="mx-1 h-4 w-px bg-gray-200" aria-hidden="true" />
+
+            <button
+              type="button"
+              title="3행 3열 표 삽입"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => applyBlockInsertion(DEFAULT_MARKDOWN_TABLE_TEMPLATE)}
+              className={TOOLBAR_BUTTON_CLASS}
+            >
+              <Table className="w-3.5 h-3.5" />
+              <span>표 삽입</span>
+            </button>
+            <button
+              type="button"
+              title="인용문 (> 인용문)"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() =>
+                applyTransform((text, start, end) =>
+                  applyLinePrefix(text, start, end, '> ', '인용문')
+                )
+              }
+              className={TOOLBAR_BUTTON_CLASS}
+            >
+              <Quote className="w-3.5 h-3.5" />
+              <span>인용문</span>
+            </button>
+            <button
+              type="button"
+              title="구분선 (---)"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => applyBlockInsertion('---')}
+              className={TOOLBAR_BUTTON_CLASS}
+            >
+              <Minus className="w-3.5 h-3.5" />
+              <span>구분선</span>
+            </button>
+          </div>
+
+          <label
+            className={`ml-auto px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0 ${
+              disabledUpload
+                ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                : 'bg-gray-900 text-white hover:bg-black cursor-pointer'
+            }`}
+          >
+            <ImagePlus className="w-3.5 h-3.5" />
+            {uploading
+              ? uploadPhase === 'optimizing'
+                ? '이미지 최적화 중...'
+                : '업로드 중...'
+              : '본문 이미지 삽입'}
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              disabled={disabledUpload}
+              onChange={onInsertImages}
+            />
+          </label>
+        </div>
+        <textarea
+          ref={textareaRef}
+          required
+          rows={rows}
+          value={value}
+          onChange={(e) => {
+            onChange(e.target.value);
+            onSelectionChange(e.currentTarget);
+          }}
+          onSelect={(e) => onSelectionChange(e.currentTarget)}
+          onClick={(e) => onSelectionChange(e.currentTarget)}
+          onKeyUp={(e) => onSelectionChange(e.currentTarget)}
+          onBlur={(e) => onSelectionChange(e.currentTarget)}
+          placeholder={placeholder}
+          className="w-full px-4 py-3 text-sm focus:outline-none leading-relaxed block resize-y rounded-b-xl"
+        />
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 interface ColumnFormState {
   editingSlug: string | null;

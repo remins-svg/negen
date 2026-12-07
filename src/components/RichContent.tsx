@@ -91,6 +91,23 @@ const NAMED_HTML_ENTITIES: Record<string, string> = {
   hellip: '…',
 };
 
+const SAFE_COLOR_VALUE_RE =
+  /^(?:#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))$/;
+
+const SAFE_NAMED_COLORS = new Set([
+  'black',
+  'white',
+  'gray',
+  'grey',
+  'red',
+  'blue',
+  'green',
+  'navy',
+  'teal',
+  'orange',
+  'purple',
+]);
+
 function decodeHtmlEntities(text: string): string {
   return text.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (full, entity: string) => {
     const lower = entity.toLowerCase();
@@ -169,6 +186,23 @@ function extractCellAlign(attrs: string): TableAlign | undefined {
     if (textAlignMatch) {
       return textAlignMatch[1].toLowerCase() as TableAlign;
     }
+  }
+  return undefined;
+}
+
+function extractSafeColorStyle(attrs: string): string | undefined {
+  const rawStyle = extractAttr(attrs, 'style');
+  if (!rawStyle) return undefined;
+  const decoded = decodeHtmlEntities(rawStyle);
+  const colorMatch = decoded.match(/(?:^|;)\s*color\s*:\s*([^;!]+)/i);
+  if (!colorMatch) return undefined;
+  const candidate = colorMatch[1].trim();
+  if (SAFE_COLOR_VALUE_RE.test(candidate)) {
+    return candidate;
+  }
+  const lower = candidate.toLowerCase();
+  if (SAFE_NAMED_COLORS.has(lower)) {
+    return lower;
   }
   return undefined;
 }
@@ -256,7 +290,8 @@ function findMatchingClosingTag(
 function renderInlineNodes(
   text: string,
   keyPrefix: string,
-  decodeEntities = false
+  decodeEntities = false,
+  inheritColor = false
 ): React.ReactNode {
   if (!text) return null;
 
@@ -388,14 +423,17 @@ function renderInlineNodes(
               );
             } else if (tagName === 'strong' || tagName === 'b') {
               nodes.push(
-                <strong key={nodeKey} className="font-bold text-gray-950">
-                  {renderInlineNodes(inner, nodeKey, true)}
+                <strong
+                  key={nodeKey}
+                  className={inheritColor ? 'font-bold' : 'font-bold text-gray-950'}
+                >
+                  {renderInlineNodes(inner, nodeKey, true, inheritColor)}
                 </strong>
               );
             } else if (tagName === 'em' || tagName === 'i') {
               nodes.push(
                 <em key={nodeKey} className="italic">
-                  {renderInlineNodes(inner, nodeKey, true)}
+                  {renderInlineNodes(inner, nodeKey, true, inheritColor)}
                 </em>
               );
             } else if (tagName === 'a') {
@@ -411,41 +449,48 @@ function renderInlineNodes(
                     rel={isExternal ? 'noopener noreferrer' : undefined}
                     className="font-medium text-black underline underline-offset-4 decoration-gray-300 hover:decoration-black transition-colors"
                   >
-                    {renderInlineNodes(inner, nodeKey, true)}
+                    {renderInlineNodes(inner, nodeKey, true, inheritColor)}
                   </a>
                 );
               } else {
                 nodes.push(
                   <React.Fragment key={nodeKey}>
-                    {renderInlineNodes(inner, nodeKey, true)}
+                    {renderInlineNodes(inner, nodeKey, true, inheritColor)}
                   </React.Fragment>
                 );
               }
             } else if (tagName === 'del' || tagName === 's') {
               nodes.push(
                 <del key={nodeKey} className="line-through text-gray-400">
-                  {renderInlineNodes(inner, nodeKey, true)}
+                  {renderInlineNodes(inner, nodeKey, true, inheritColor)}
                 </del>
               );
             } else if (tagName === 'mark') {
               nodes.push(
                 <mark key={nodeKey} className="rounded bg-amber-100/80 px-1 text-gray-900">
-                  {renderInlineNodes(inner, nodeKey, true)}
+                  {renderInlineNodes(inner, nodeKey, true, inheritColor)}
                 </mark>
               );
             } else if (tagName === 'u') {
               nodes.push(
-                <span key={nodeKey} className="underline underline-offset-4">
-                  {renderInlineNodes(inner, nodeKey, true)}
-                </span>
+                <u key={nodeKey} className="underline underline-offset-4">
+                  {renderInlineNodes(inner, nodeKey, true, inheritColor)}
+                </u>
               );
             } else if (tagName === 'sub') {
-              nodes.push(<sub key={nodeKey}>{renderInlineNodes(inner, nodeKey, true)}</sub>);
-            } else if (tagName === 'sup') {
-              nodes.push(<sup key={nodeKey}>{renderInlineNodes(inner, nodeKey, true)}</sup>);
-            } else {
               nodes.push(
-                <span key={nodeKey}>{renderInlineNodes(inner, nodeKey, true)}</span>
+                <sub key={nodeKey}>{renderInlineNodes(inner, nodeKey, true, inheritColor)}</sub>
+              );
+            } else if (tagName === 'sup') {
+              nodes.push(
+                <sup key={nodeKey}>{renderInlineNodes(inner, nodeKey, true, inheritColor)}</sup>
+              );
+            } else {
+              const safeColor = extractSafeColorStyle(attrs);
+              nodes.push(
+                <span key={nodeKey} style={safeColor ? { color: safeColor } : undefined}>
+                  {renderInlineNodes(inner, nodeKey, true, Boolean(safeColor) || inheritColor)}
+                </span>
               );
             }
 
@@ -464,8 +509,13 @@ function renderInlineNodes(
         const inner = text.slice(i + 3, closeIdx);
         const nodeKey = `${keyPrefix}-bi-${keyIdx++}`;
         nodes.push(
-          <strong key={nodeKey} className="font-bold text-gray-950">
-            <em className="italic">{renderInlineNodes(inner, nodeKey, decodeEntities)}</em>
+          <strong
+            key={nodeKey}
+            className={inheritColor ? 'font-bold' : 'font-bold text-gray-950'}
+          >
+            <em className="italic">
+              {renderInlineNodes(inner, nodeKey, decodeEntities, inheritColor)}
+            </em>
           </strong>
         );
         i = closeIdx + 3;
@@ -481,8 +531,11 @@ function renderInlineNodes(
         const inner = text.slice(i + 2, closeIdx);
         const nodeKey = `${keyPrefix}-b-${keyIdx++}`;
         nodes.push(
-          <strong key={nodeKey} className="font-bold text-gray-950">
-            {renderInlineNodes(inner, nodeKey, decodeEntities)}
+          <strong
+            key={nodeKey}
+            className={inheritColor ? 'font-bold' : 'font-bold text-gray-950'}
+          >
+            {renderInlineNodes(inner, nodeKey, decodeEntities, inheritColor)}
           </strong>
         );
         i = closeIdx + 2;
@@ -499,7 +552,7 @@ function renderInlineNodes(
         const nodeKey = `${keyPrefix}-em-${keyIdx++}`;
         nodes.push(
           <em key={nodeKey} className="italic">
-            {renderInlineNodes(inner, nodeKey, decodeEntities)}
+            {renderInlineNodes(inner, nodeKey, decodeEntities, inheritColor)}
           </em>
         );
         i = closeIdx + 1;
@@ -516,7 +569,7 @@ function renderInlineNodes(
         const nodeKey = `${keyPrefix}-del-${keyIdx++}`;
         nodes.push(
           <del key={nodeKey} className="line-through text-gray-400">
-            {renderInlineNodes(inner, nodeKey, decodeEntities)}
+            {renderInlineNodes(inner, nodeKey, decodeEntities, inheritColor)}
           </del>
         );
         i = closeIdx + 2;
