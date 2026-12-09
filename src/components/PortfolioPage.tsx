@@ -149,7 +149,10 @@ const PortfolioPage = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {[0, 1, 2].map((idx) => (
               <div key={idx} className="animate-pulse space-y-4">
-                <div className="w-full aspect-[4/3] bg-gray-100 rounded-2xl" />
+                <div
+                  className="w-full aspect-square bg-gray-100 rounded-2xl"
+                  style={{ aspectRatio: '1 / 1' }}
+                />
                 <div className="h-4 bg-gray-100 rounded w-20" />
                 <div className="h-5 bg-gray-100 rounded w-3/4" />
                 <div className="h-4 bg-gray-100 rounded w-1/2" />
@@ -182,7 +185,10 @@ const PortfolioPage = () => {
                     to={`/portfolio/${encodeURIComponent(item.slug)}`}
                     className="block overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xs transition-shadow duration-300 hover:shadow-md"
                   >
-                    <div className="relative w-full aspect-[4/3] overflow-hidden bg-gray-100">
+                    <div
+                      className="relative w-full aspect-square overflow-hidden bg-gray-100"
+                      style={{ aspectRatio: '1 / 1' }}
+                    >
                       <img
                         src={item.thumbnail_url || DEFAULT_PORTFOLIO_THUMBNAIL}
                         alt={item.title}

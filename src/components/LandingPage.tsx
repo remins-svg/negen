@@ -246,7 +246,10 @@ const Solutions = () => {
               whileHover={{ y: -10 }}
               className="group cursor-pointer"
             >
-              <div className="w-full aspect-[4/3] rounded-3xl overflow-hidden mb-6 shadow-lg bg-gray-100">
+              <div
+                className="w-full aspect-square rounded-3xl overflow-hidden mb-6 shadow-lg bg-gray-100"
+                style={{ aspectRatio: '1 / 1' }}
+              >
                 <img 
                   src={s.img} 
                   alt={s.title} 
