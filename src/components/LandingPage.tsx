@@ -326,26 +326,34 @@ const Journey = () => {
 
   return (
     <section className="py-32 px-6 bg-gray-50 relative overflow-hidden">
-      <div className="max-w-7xl mx-auto">
+      {/* Background Image */}
+      <div className="absolute inset-0 z-0 pointer-events-none">
+        <img
+          src="https://images.pexels.com/photos/28544350/pexels-photo-28544350.png"
+          alt=""
+          aria-hidden="true"
+          className="w-full h-full object-cover object-center opacity-25"
+          referrerPolicy="no-referrer"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-gray-50/80 via-white/70 to-gray-50/85" />
+      </div>
+
+      <div className="max-w-7xl mx-auto relative z-10">
         <div className="text-center mb-20">
           <h2 className="text-5xl font-sans font-bold mb-4 uppercase tracking-tighter">The Journey <br /> To Allure.</h2>
           <p className="text-sm text-purple-600 font-medium">당신의 추상적인 아이디어가 구체적인 감각으로 탄생하기까지의 과정</p>
         </div>
         <div className="max-w-3xl mx-auto space-y-1">
           {steps.map((step, i) => (
-            <div key={i} className="group flex items-center justify-between py-6 border-b border-gray-200 hover:bg-white hover:px-6 transition-all duration-300 cursor-default">
+            <div key={i} className="group flex items-center justify-between py-6 border-b border-gray-200/80 hover:bg-white/90 hover:px-6 transition-all duration-300 cursor-default">
               <div className="space-y-1">
-                <h4 className="font-bold text-lg">{step.title}</h4>
-                <p className="text-sm text-gray-500">{step.desc}</p>
+                <h4 className="font-bold text-lg text-black">{step.title}</h4>
+                <p className="text-sm text-gray-600">{step.desc}</p>
               </div>
-              <div className="text-2xl font-sans font-bold text-gray-300 group-hover:text-black transition-colors">{step.id}</div>
+              <div className="text-2xl font-sans font-bold text-gray-400 group-hover:text-black transition-colors">{step.id}</div>
             </div>
           ))}
         </div>
-      </div>
-      {/* Background Image Decor */}
-      <div className="absolute top-1/2 -right-40 -translate-y-1/2 w-[600px] opacity-10 pointer-events-none">
-        <img src="https://picsum.photos/seed/abstract/800/800" alt="decor" className="w-full h-full object-contain" referrerPolicy="no-referrer" />
       </div>
     </section>
   );
