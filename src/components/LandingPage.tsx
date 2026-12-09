@@ -246,11 +246,11 @@ const Solutions = () => {
               whileHover={{ y: -10 }}
               className="group cursor-pointer"
             >
-              <div className="aspect-video rounded-3xl overflow-hidden mb-6 shadow-lg">
+              <div className="w-full aspect-[4/3] rounded-3xl overflow-hidden mb-6 shadow-lg bg-gray-100">
                 <img 
                   src={s.img} 
                   alt={s.title} 
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                   referrerPolicy="no-referrer"
                 />
               </div>

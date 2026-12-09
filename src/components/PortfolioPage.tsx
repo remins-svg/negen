@@ -149,7 +149,8 @@ const PortfolioPage = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {[0, 1, 2].map((idx) => (
               <div key={idx} className="animate-pulse space-y-4">
-                <div className="aspect-[4/3] bg-gray-100 rounded-xl" />
+                <div className="w-full aspect-[4/3] bg-gray-100 rounded-2xl" />
+                <div className="h-4 bg-gray-100 rounded w-20" />
                 <div className="h-5 bg-gray-100 rounded w-3/4" />
                 <div className="h-4 bg-gray-100 rounded w-1/2" />
               </div>
@@ -179,27 +180,29 @@ const PortfolioPage = () => {
                 >
                   <Link
                     to={`/portfolio/${encodeURIComponent(item.slug)}`}
-                    className="block overflow-hidden rounded-xl bg-gray-100"
+                    className="block overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xs transition-shadow duration-300 hover:shadow-md"
                   >
-                    <header className="relative aspect-[4/3] overflow-hidden">
+                    <div className="relative w-full aspect-[4/3] overflow-hidden bg-gray-100">
                       <img
                         src={item.thumbnail_url || DEFAULT_PORTFOLIO_THUMBNAIL}
                         alt={item.title}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                        className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                         <div className="bg-white text-black px-6 py-2 rounded-full font-bold text-sm transform translate-y-4 group-hover:translate-y-0 transition-transform">
                           자세히 보기
                         </div>
                       </div>
-                      <div className="absolute top-4 left-4">
-                        <span className="px-3 py-1 bg-white/90 backdrop-blur-md text-[10px] font-bold text-black rounded uppercase tracking-wider">
-                          {item.category}
-                        </span>
-                      </div>
-                    </header>
-                    <div className="py-6 px-4 bg-white">
-                      <h3 className="text-lg font-bold text-black mb-2 group-hover:text-blue-600 transition-colors line-clamp-1">
+                    </div>
+                    <div className="p-5 sm:p-6 bg-white space-y-2.5">
+                      {item.category && (
+                        <div>
+                          <span className="inline-block px-2.5 py-1 bg-gray-100 text-[10px] font-bold text-gray-700 rounded-md uppercase tracking-wider">
+                            {item.category}
+                          </span>
+                        </div>
+                      )}
+                      <h3 className="text-lg font-bold text-black group-hover:text-blue-600 transition-colors line-clamp-1">
                         {item.title}
                       </h3>
                       <p className="text-sm text-gray-500 line-clamp-1">
