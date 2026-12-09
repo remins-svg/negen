@@ -329,7 +329,7 @@ const Journey = () => {
       {/* Background Image */}
       <div className="absolute inset-0 z-0 pointer-events-none">
         <img
-          src="https://images.pexels.com/photos/28544350/pexels-photo-28544350.png"
+          src="https://images.pexels.com/photos/7946554/pexels-photo-7946554.jpeg"
           alt=""
           aria-hidden="true"
           className="w-full h-full object-cover object-center opacity-25"
