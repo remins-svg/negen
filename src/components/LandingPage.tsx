@@ -218,17 +218,17 @@ const Solutions = () => {
     {
       title: "Digital Platform Build",
       desc: "아이덴티티 홈페이지 제작, 특수 기능 개발",
-      img: "https://picsum.photos/seed/web/600/400"
+      img: "/api/images/202612-dear-afternoon-website-mockup.webp"
     },
     {
       title: "Visual Identity System",
       desc: "로고 디자인, 캐릭터 디자인",
-      img: "https://picsum.photos/seed/design/600/400"
+      img: "/api/images/202612-사담실.webp"
     },
     {
       title: "Strategy & Content Engine",
       desc: "브랜드 기획, SNS 세팅, 영상 제작, 사진 보정",
-      img: "https://picsum.photos/seed/content/600/400"
+      img: "/api/images/202612-daily-pure-vitamin-c-serum-detail-page0.webp"
     }
   ];
 
