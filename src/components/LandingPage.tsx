@@ -218,17 +218,17 @@ const Solutions = () => {
     {
       title: "Digital Platform Build",
       desc: "아이덴티티 홈페이지 제작, 특수 기능 개발",
-      img: "/api/images/202612-dear-afternoon-website-mockup.webp"
+      img: "/images/negen_pp01.png"
     },
     {
       title: "Visual Identity System",
       desc: "로고 디자인, 캐릭터 디자인",
-      img: "/api/images/202612-사담실.webp"
+      img: "/images/negen_pp02.png"
     },
     {
       title: "Strategy & Content Engine",
       desc: "브랜드 기획, SNS 세팅, 영상 제작, 사진 보정",
-      img: "/api/images/202612-daily-pure-vitamin-c-serum-detail-page0.webp"
+      img: "/images/negen_pp03.png"
     }
   ];
 
