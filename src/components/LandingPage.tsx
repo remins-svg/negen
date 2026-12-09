@@ -392,7 +392,7 @@ const CTA = () => (
   <section className="relative py-40 px-6 text-center text-white overflow-hidden">
     <div className="absolute inset-0 z-0">
       <img 
-        src="https://picsum.photos/seed/night/1920/1080" 
+        src="https://images.pexels.com/photos/14955188/pexels-photo-14955188.jpeg" 
         alt="CTA bg" 
         className="w-full h-full object-cover brightness-50"
         referrerPolicy="no-referrer"
