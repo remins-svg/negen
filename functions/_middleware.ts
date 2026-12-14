@@ -40,12 +40,58 @@ function parseFaqs(raw?: string | null): FaqItem[] {
   }
 }
 
+interface StaticRouteMeta {
+  title: string;
+  description: string;
+  canonicalPath: string;
+}
+
+const STATIC_ROUTE_META: Record<string, StaticRouteMeta> = {
+  '/about': {
+    title: 'About Us | NeGen',
+    description:
+      '우리는 디자인 그 이상의 가치를 만듭니다. 우주에서 가장 빛나는 당신의 비즈니스를 위한 하이엔드 시스템, NeGen을 소개합니다.',
+    canonicalPath: '/about',
+  },
+  '/columns': {
+    title: '전문가 칼럼 | NeGen',
+    description:
+      '브랜드 성장을 위한 NeGen의 실전 마케팅 노하우를 공유합니다. 마케팅 전략, 콘텐츠 기획, 브랜딩 인사이트.',
+    canonicalPath: '/columns',
+  },
+  '/products': {
+    title: '상품소개 | NeGen',
+    description:
+      'NeGen의 프리미엄 마케팅 상품을 소개합니다. 브랜드 블로그 디자인, 스마트 플레이스 최적화, 고퀄리티 웹사이트 제작.',
+    canonicalPath: '/products',
+  },
+  '/portfolio': {
+    title: '포트폴리오 | NeGen',
+    description:
+      'NeGen의 성공 사례를 확인하세요. 브랜드 블로그, 스마트 플레이스 최적화, 웹사이트 제작 성과들.',
+    canonicalPath: '/portfolio',
+  },
+  '/faq': {
+    title: 'FAQ | NeGen',
+    description:
+      'NeGen에 대해 궁금하신 점들을 확인하세요. 홈페이지 제작 견적, 기간, 프로세스 등 자주 묻는 질문들.',
+    canonicalPath: '/faq',
+  },
+  '/contact': {
+    title: '제작문의 | NeGen',
+    description:
+      'NeGen 프로젝트 제작문의 페이지입니다. 브랜드 블로그, 스마트 플레이스 최적화, 웹사이트 제작 상담을 신청하세요.',
+    canonicalPath: '/contact',
+  },
+};
+
 function injectMetaAndContent(
   html: string,
   meta: {
     title: string;
     description: string;
     canonicalUrl: string;
+    ogType?: string;
     imageUrl?: string;
     jsonLdScripts: unknown[];
     botBodyHtml?: string;
@@ -54,43 +100,44 @@ function injectMetaAndContent(
   const escapedTitle = escapeHtml(meta.title);
   const escapedDesc = escapeHtml(meta.description);
   const escapedCanonical = escapeHtml(meta.canonicalUrl);
+  const escapedOgType = escapeHtml(meta.ogType || 'article');
   const escapedImage = meta.imageUrl ? escapeHtml(meta.imageUrl) : '';
 
   let nextHtml = html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapedTitle}</title>`)
     .replace(
-      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-      `<meta name="description" content="${escapedDesc}" />`
+      /<meta\s+name="description"\s+content="[^"]*"[^>]*\/?>/i,
+      `<meta name="description" content="${escapedDesc}" data-rh="true" />`
     )
     .replace(
-      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:title" content="${escapedTitle}" />`
+      /<meta\s+property="og:title"\s+content="[^"]*"[^>]*\/?>/i,
+      `<meta property="og:title" content="${escapedTitle}" data-rh="true" />`
     )
     .replace(
-      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:description" content="${escapedDesc}" />`
+      /<meta\s+property="og:description"\s+content="[^"]*"[^>]*\/?>/i,
+      `<meta property="og:description" content="${escapedDesc}" data-rh="true" />`
     )
     .replace(
-      /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:type" content="article" />`
+      /<meta\s+property="og:type"\s+content="[^"]*"[^>]*\/?>/i,
+      `<meta property="og:type" content="${escapedOgType}" data-rh="true" />`
     )
     .replace(
-      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
-      `<link rel="canonical" href="${escapedCanonical}" />`
+      /<link\s+rel="canonical"\s+href="[^"]*"[^>]*\/?>/i,
+      `<link rel="canonical" href="${escapedCanonical}" data-rh="true" />`
     );
 
   if (escapedImage) {
     nextHtml = nextHtml.replace(
-      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:image" content="${escapedImage}" />`
+      /<meta\s+property="og:image"\s+content="[^"]*"[^>]*\/?>/i,
+      `<meta property="og:image" content="${escapedImage}" data-rh="true" />`
     );
   }
 
   const extraHeadTags = [
-    `<meta property="og:url" content="${escapedCanonical}" />`,
-    `<meta name="twitter:title" content="${escapedTitle}" />`,
-    `<meta name="twitter:description" content="${escapedDesc}" />`,
-    ...(escapedImage ? [`<meta name="twitter:image" content="${escapedImage}" />`] : []),
+    `<meta property="og:url" content="${escapedCanonical}" data-rh="true" />`,
+    `<meta name="twitter:title" content="${escapedTitle}" data-rh="true" />`,
+    `<meta name="twitter:description" content="${escapedDesc}" data-rh="true" />`,
+    ...(escapedImage ? [`<meta name="twitter:image" content="${escapedImage}" data-rh="true" />`] : []),
     ...meta.jsonLdScripts.map(
       (schema) => `<script type="application/ld+json">${safeJsonLd(schema)}</script>`
     ),
@@ -120,6 +167,33 @@ export const onRequest: PagesFunction = async (context) => {
 
   if (pathname.startsWith('/api/') || /\.[a-z0-9]+$/i.test(pathname)) {
     return next();
+  }
+
+  const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
+  const staticMeta = STATIC_ROUTE_META[normalizedPath];
+  if (staticMeta) {
+    const response = await next();
+    const contentType = response.headers.get('Content-Type') || '';
+    if (!contentType.includes('text/html')) {
+      return response;
+    }
+
+    const originalHtml = await response.text();
+    const canonicalOrigin = 'https://negen.kr';
+    const modifiedHtml = injectMetaAndContent(originalHtml, {
+      title: staticMeta.title,
+      description: staticMeta.description,
+      canonicalUrl: `${canonicalOrigin}${staticMeta.canonicalPath}`,
+      ogType: 'website',
+      jsonLdScripts: [],
+    });
+
+    const headers = new Headers(response.headers);
+    headers.delete('Content-Length');
+    return new Response(modifiedHtml, {
+      status: response.status,
+      headers,
+    });
   }
 
   const columnMatch = pathname.match(/^\/columns\/([^/]+)\/?$/);
